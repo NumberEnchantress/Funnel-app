@@ -46,8 +46,8 @@
   // at most twice per video and never during an ad, so it never fights you.
 
   // Fullscreen "more videos" on the phone site is closed again at once by the extension's adapter
-  // (content/sites/youtube.js closeFullscreenRecommendations, since 1.1.7); its row, button and dimming are
-  // hidden by js/app.css until that CSS is upstream too.
+  // (content/sites/youtube.js closeFullscreenRecommendations), and its row, button and dimming are hidden by the
+  // extension's hide.css (both since 1.1.8).
 
   // ---------------------------------------------------------------- no empty screens (see js/app.css)
 
