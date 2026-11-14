@@ -3,6 +3,22 @@
  * fix and hiding "Open App" are in the extension's hide.css since 1.1.4.)
  */
 
+/*
+ * Fullscreen on the phone site: a "More videos" button (with a recommendation's thumbnail), and a swipe up that
+ * opens a row of recommended videos over a darkened video. All of it goes with "End-of-video suggestions";
+ * youtube-app.js also closes that expanded state at once, so the video is never left dimmed with nothing on it.
+ */
+html[otaat-hide-yt-endscreen] :is(
+  ytm-fullscreen-related-videos-entry-point-view-model,
+  .fullscreen-watch-next-entrypoint-wrapper,
+  .ytFullscreenVideoRecommendationsHost
+) {
+  display: none !important;
+}
+html[otaat-hide-yt-endscreen] .player-controls-background.fullscreen-recs-expanded {
+  background: transparent !important;
+}
+
 /* Watch pages: the video's description fills the space the hidden recommendations leave. */
 .otaat-description {
   margin: 8px 16px 16px;

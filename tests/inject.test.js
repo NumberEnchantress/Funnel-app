@@ -291,3 +291,32 @@ test('with "Keep autoplay off" turned off, YouTube\'s own autoplay choice is lef
   await sleep(0);
   assert.match(window.document.cookie, /PREF=f5=20000/);
 });
+
+const FULLSCREEN_BODY =
+  '<div id="movie_player" class="html5-video-player ytp-fullscreen"><video></video><div class="player-controls-content">' +
+  '<div class="fullscreen-controls"></div><div class="icon-close"><button aria-label="Close"></button></div></div></div>';
+
+function fullscreenPage(settings) {
+  const p = page({ url: 'https://m.youtube.com/watch?v=NiCgcUTL9_Q', body: FULLSCREEN_BODY, settings });
+  const player = p.document.querySelector('#movie_player');
+  Object.defineProperty(p.document, 'fullscreenElement', { configurable: true, get: () => player });
+  let closed = 0;
+  p.document.querySelector('.icon-close button').addEventListener('click', () => closed++);
+  return { ...p, closes: () => closed };
+}
+
+test('fullscreen: a swipe up to "more videos" is closed again at once (no dimmed, empty video)', async () => {
+  const { document, closes } = fullscreenPage(null);
+  await sleep(0);
+  document.querySelector('.fullscreen-controls').classList.add('expanded');
+  await sleep(0);
+  assert.equal(closes(), 1);
+});
+
+test('fullscreen: with end-of-video suggestions allowed, "more videos" is left to YouTube', async () => {
+  const { document, closes } = fullscreenPage({ hide: { ytEndscreen: false } });
+  await sleep(0);
+  document.querySelector('.fullscreen-controls').classList.add('expanded');
+  await sleep(0);
+  assert.equal(closes(), 0);
+});

@@ -45,6 +45,22 @@
   // YouTube's switch itself is turned off by the extension's own guard (yt-main.js guardTick, since 1.1.5):
   // at most twice per video and never during an ad, so it never fights you.
 
+  // Fullscreen: a swipe up opens "more videos" (recommendations over a darkened video). With "End-of-video
+  // suggestions" hidden, the row is hidden by CSS (js/app.css) and the expanded state is closed again here, at
+  // once (a mutation callback runs before the next frame), so the video is never left dimmed and empty.
+  function closeFullscreenRecommendations() {
+    if (!O.settings.hide.ytEndscreen) return;
+    const controls = document.querySelector('.fullscreen-controls.expanded');
+    if (!controls) return;
+    const close = [...document.querySelectorAll('.icon-close button, button[aria-label="Close"]')].find(
+      (b) => b.closest('.player-controls-content, #player-control-container, .html5-video-player, player-fullscreen-controls') || b.closest('.icon-close')
+    );
+    if (close) close.click();
+  }
+  new MutationObserver(() => {
+    if (document.fullscreenElement) closeFullscreenRecommendations();
+  }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
+
   // ---------------------------------------------------------------- no empty screens (see js/app.css)
 
   // Watch pages: with the recommendations hidden, the video's own description fills the space under it.
