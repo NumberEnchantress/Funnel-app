@@ -104,6 +104,8 @@ doesn't come up on the phone.
   still logged. **Settings → YouTube → Paused** turns the one-at-a-time feeds off at once.
 - Everything stays on the phone. The app talks only to YouTube / Google (for the site and sign-in) and
   the folder you chose. No analytics, no servers of its own.
+  The app's own storage isn't backed up and isn't copied to a new phone in a phone-to-phone transfer;
+  the log files in the folder you chose are yours to move.
 
 ## Development
 
@@ -137,7 +139,7 @@ Layout:
   js/          shim.js (browser API → app), ui.js (bar → native), youtube-app.js (Up next, autoplay)
   web/         the app's Settings page and the shims for the extension's pages
   tools/       bundle.js · cdp.js (DevTools on a test device) · frames.js (frame-by-frame check) · FormatCheck.java
-  tests/       inject.test.js · format.test.js · fixtures/ (YouTube phone markup)
+  tests/       inject.test.js · format.test.js · backup.test.js · fixtures/ (YouTube phone markup)
   extension/   the One Thing At A Time extension files the app is built from
 ```
 
