@@ -296,12 +296,16 @@ const FULLSCREEN_BODY =
   '<div id="movie_player" class="html5-video-player ytp-fullscreen"><video></video><div class="player-controls-content">' +
   '<div class="fullscreen-controls"></div><div class="icon-close"><button aria-label="Close"></button></div></div></div>';
 
-function fullscreenPage(settings) {
+/** `ignored`: how many Close presses YouTube ignores first (the row stays open), as while its player is busy. */
+function fullscreenPage(settings, ignored = 0) {
   const p = page({ url: 'https://m.youtube.com/watch?v=NiCgcUTL9_Q', body: FULLSCREEN_BODY, settings });
   const player = p.document.querySelector('#movie_player');
   Object.defineProperty(p.document, 'fullscreenElement', { configurable: true, get: () => player });
   let closed = 0;
-  p.document.querySelector('.icon-close button').addEventListener('click', () => closed++);
+  p.document.querySelector('.icon-close button').addEventListener('click', () => {
+    closed++;
+    if (closed > ignored) p.document.querySelector('.fullscreen-controls').classList.remove('expanded');
+  });
   return { ...p, closes: () => closed };
 }
 
@@ -319,6 +323,32 @@ test('fullscreen: with end-of-video suggestions allowed, "more videos" is left t
   document.querySelector('.fullscreen-controls').classList.add('expanded');
   await sleep(0);
   assert.equal(closes(), 0);
+});
+
+test('fullscreen: a Close press YouTube ignores is pressed again, and a later opening gets fresh tries (extension 1.1.11)', async () => {
+  const { document, closes } = fullscreenPage(null, 2);
+  await sleep(0);
+  const controls = document.querySelector('.fullscreen-controls');
+  controls.classList.add('expanded');
+  await sleep(0);
+  assert.equal(closes(), 1, 'the first press is immediate, so the row is never painted');
+  controls.classList.toggle('x'); // more class changes while a look is pending press nothing more
+  await sleep(0);
+  assert.equal(closes(), 1);
+  await until(() => !controls.classList.contains('expanded'), 'row closed in the end', 3000);
+  assert.equal(closes(), 3);
+  controls.classList.add('expanded');
+  await sleep(0);
+  assert.equal(closes(), 4);
+  assert.ok(!controls.classList.contains('expanded'));
+});
+
+test('fullscreen: a Close button that never works is pressed 5 times, then left alone', async () => {
+  const { document, closes } = fullscreenPage(null, Infinity);
+  await sleep(0);
+  document.querySelector('.fullscreen-controls').classList.add('expanded');
+  await sleep(3000);
+  assert.equal(closes(), 5);
 });
 
 /*
