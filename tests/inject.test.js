@@ -320,3 +320,69 @@ test('fullscreen: with end-of-video suggestions allowed, "more videos" is left t
   await sleep(0);
   assert.equal(closes(), 0);
 });
+
+/*
+ * The phone site's autoplay switch, flipped by the guard in extension/content/yt-main.js (every 1.5 s on watch
+ * pages). `ignored`: how many clicks the switch ignores first, as while YouTube is still setting up the player.
+ */
+function autoplaySwitchPage(ignored) {
+  let clicks = 0;
+  const p = page({
+    url: 'https://m.youtube.com/watch?v=NiCgcUTL9_Q',
+    body:
+      '<div id="movie_player" class="html5-video-player playing-mode"><video></video></div>' +
+      '<button class="ytwAutonavToggleButtonHost" aria-pressed="true"></button>',
+    beforeEval: (w) => {
+      const sw = w.document.querySelector('button.ytwAutonavToggleButtonHost');
+      sw.addEventListener('click', () => {
+        clicks++;
+        if (clicks > ignored) sw.setAttribute('aria-pressed', sw.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+      });
+    },
+  });
+  return { ...p, sw: p.document.querySelector('button.ytwAutonavToggleButtonHost'), clicks: () => clicks };
+}
+const pressed = (sw) => sw.getAttribute('aria-pressed') === 'true';
+
+test('watch page: the phone site\'s autoplay switch is turned off, at most twice, so a user who turns it back on wins', async () => {
+  const { sw, clicks } = autoplaySwitchPage(0);
+  await until(() => !pressed(sw), 'switched off', 4000);
+  sw.setAttribute('aria-pressed', 'true');
+  await until(() => !pressed(sw), 'switched off a second time', 4000);
+  sw.setAttribute('aria-pressed', 'true');
+  await sleep(3200);
+  assert.equal(clicks(), 2, 'then left alone');
+  assert.ok(pressed(sw));
+});
+
+test('watch page: clicks on the autoplay switch that do nothing are retried, not counted as flips (extension 1.1.10)', async () => {
+  const { sw, clicks } = autoplaySwitchPage(2);
+  await until(() => !pressed(sw), 'switched off in the end', 8000);
+  assert.equal(clicks(), 3);
+  sw.setAttribute('aria-pressed', 'true'); // the user turns it back on: one flip left
+  await until(() => !pressed(sw), 'switched off a second time', 4000);
+  sw.setAttribute('aria-pressed', 'true');
+  await sleep(3200);
+  assert.equal(clicks(), 4, 'and then it is left alone');
+});
+
+test('watch page: an autoplay switch that never responds is not clicked forever', async () => {
+  const { sw, clicks } = autoplaySwitchPage(Infinity);
+  await until(() => clicks() === 6, 'six tries', 14000);
+  await sleep(3200);
+  assert.equal(clicks(), 6, 'then it stops');
+  assert.ok(pressed(sw));
+});
+
+test('watch page: a new address (YouTube reloading the page) gives the autoplay guard fresh flips', async () => {
+  const { window, sw, clicks } = autoplaySwitchPage(0);
+  await until(() => !pressed(sw), 'off', 4000);
+  sw.setAttribute('aria-pressed', 'true');
+  await until(() => clicks() === 2, 'second flip', 4000);
+  sw.setAttribute('aria-pressed', 'true');
+  await sleep(2000);
+  assert.equal(clicks(), 2, 'both flips used on this address');
+  window.history.replaceState({}, '', '/watch?v=NiCgcUTL9_Q&themeRefresh=1');
+  await until(() => !pressed(sw), 'switched off again on the new address', 4000);
+  assert.equal(clicks(), 3);
+});
