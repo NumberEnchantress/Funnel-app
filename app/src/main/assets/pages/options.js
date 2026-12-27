@@ -72,6 +72,7 @@
     $('importOthers').checked = !!a.importOthers;
     $('pip').checked = !!a.pip;
     $('backgroundPlay').checked = !!a.backgroundPlay;
+    $('sidewaysFull').checked = !!a.sidewaysFull;
   }
 
   $('device').addEventListener('change', async () => {
@@ -84,7 +85,7 @@
     await send('app.set', { importOthers: $('importOthers').checked });
     flashSaved();
   });
-  for (const id of ['pip', 'backgroundPlay']) {
+  for (const id of ['pip', 'backgroundPlay', 'sidewaysFull']) {
     $(id).addEventListener('change', async () => {
       await send('app.set', { [id]: $(id).checked });
       flashSaved();

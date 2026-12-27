@@ -86,6 +86,8 @@ public class MainActivity extends Activity implements Bridge.Host {
     private JSONObject media = new JSONObject();
     /** Between leaving picture-in-picture and the next onResume: if onStop comes first, it was closed. */
     private boolean pipJustClosed;
+    /** The phone is sideways on a video: only the video shows, over the whole screen (see updateSideways). */
+    private boolean sideways;
     private boolean started;
     private static final String PIP_ACTION = "com.otaat.funnel.PIP";
     private final BroadcastReceiver pipButtons = new BroadcastReceiver() {
@@ -448,6 +450,7 @@ public class MainActivity extends Activity implements Bridge.Host {
         }
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         root.requestApplyInsets();
+        updateSideways(); // the player's own full screen takes over
     }
 
     private void exitFullscreen() {
@@ -459,6 +462,8 @@ public class MainActivity extends Activity implements Bridge.Host {
         if (c != null) c.show(WindowInsets.Type.systemBars());
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         root.requestApplyInsets();
+        sideways = false; // the system bars are back: worked out again for the way the phone is held
+        updateSideways();
     }
 
     // ------------------------------------------------------------------ talking to the page
@@ -670,6 +675,7 @@ public class MainActivity extends Activity implements Bridge.Host {
     public void onMediaState(JSONObject state) {
         media = state == null ? new JSONObject() : state;
         updatePip();
+        updateSideways();
         if (app.backgroundPlay()) {
             PlaybackService.update(this, media, started);
         } else {
@@ -695,13 +701,46 @@ public class MainActivity extends Activity implements Bridge.Host {
         else PlaybackService.update(this, media, started);
         if (web instanceof PlayerWebView) ((PlayerWebView) web).release();
         updatePip();
+        updateSideways();
         sendPlaybackConfig();
+    }
+
+    /**
+     * Sideways on a video page (and not in the small window, nor in the player's own full screen): the app's bar
+     * and the system bars go, and the page lays the player over the whole window. A swipe from the edge brings
+     * the system bars back for a moment; turning the phone back, or leaving the video, ends it.
+     */
+    private void updateSideways() {
+        if (web == null) return;
+        boolean want = app.sidewaysFull() && media.optBoolean("watch") && customView == null
+                && !isInPictureInPictureMode()
+                && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        if (want == sideways) return;
+        sideways = want;
+        barFrame.setVisibility(want || isInPictureInPictureMode() ? View.GONE : View.VISIBLE);
+        WindowInsetsController c = getWindow().getInsetsController();
+        if (c != null && customView == null) {
+            if (want) {
+                c.hide(WindowInsets.Type.systemBars());
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            } else {
+                c.show(WindowInsets.Type.systemBars());
+            }
+        }
+        root.requestApplyInsets();
+        try {
+            JSONObject inner = new JSONObject().put("type", "media").put("action", "full").put("on", want);
+            push(new JSONObject().put("type", "message").put("message", inner));
+        } catch (JSONException ignored) {
+            // not possible
+        }
     }
 
     private void sendPlaybackConfig() {
         try {
             JSONObject inner = new JSONObject().put("type", "media").put("action", "config")
-                    .put("backgroundPlay", app.backgroundPlay()).put("pip", isInPictureInPictureMode());
+                    .put("backgroundPlay", app.backgroundPlay()).put("pip", isInPictureInPictureMode())
+                    .put("full", sideways);
             push(new JSONObject().put("type", "message").put("message", inner));
         } catch (JSONException ignored) {
             // not possible
@@ -775,6 +814,7 @@ public class MainActivity extends Activity implements Bridge.Host {
         } catch (JSONException ignored) {
             // not possible
         }
+        updateSideways();
     }
 
     /** The small window was closed: the video stops, as it does in YouTube's own app. */
@@ -806,6 +846,7 @@ public class MainActivity extends Activity implements Bridge.Host {
         root.setBackgroundColor(bg());
         bar.setBackgroundColor(bg());
         applySystemBarColors();
+        updateSideways();
     }
 
     @Override

@@ -4,7 +4,7 @@
  * buttons in the small window and in the notification).
  *
  *   page → app:  { type: 'media.state', watch, playing, ad, width, height, title, channel, position, duration }
- *   app → page:  { type: 'media', action: 'play' | 'pause' | 'toggle' | 'pip' | 'seek', on, by }
+ *   app → page:  { type: 'media', action: 'play' | 'pause' | 'toggle' | 'pip' | 'full' | 'seek', on, by }
  */
 (function () {
   'use strict';
@@ -76,7 +76,11 @@
     window.addEventListener(ev, (e) => e.target instanceof HTMLVideoElement && report(false), true);
   }
   // Address changes (YouTube's single-page navigation), titles arriving late, ads starting and ending.
-  setInterval(() => report(false), 1000);
+  setInterval(() => {
+    report(false);
+    // Off a video page the sideways layout has nothing to show (the app turns it off too, a moment later).
+    if (!isWatch() && document.documentElement.hasAttribute('otaat-full')) full(false);
+  }, 1000);
 
   // ---------------------------------------------------------------- picture-in-picture: the window's size
   // YouTube's player guesses picture-in-picture from the window's size: a window under a third of the
@@ -147,17 +151,21 @@
     true
   );
 
-  function pip(on) {
+  /** Lays the player over the whole window: in picture-in-picture (`otaat-pip`), or sideways (`otaat-full`). */
+  function layout(attr, on) {
     const root = document.documentElement;
+    if (on === root.hasAttribute(attr)) return;
     if (on) {
-      root.setAttribute('otaat-pip', '');
+      root.setAttribute(attr, '');
       window.scrollTo(0, 0);
     } else {
-      root.removeAttribute('otaat-pip');
+      root.removeAttribute(attr);
     }
     // YouTube sizes its video from the player's box: let it measure again.
     window.dispatchEvent(new Event('resize'));
   }
+  const pip = (on) => layout('otaat-pip', on);
+  const full = (on) => layout('otaat-full', on);
 
   /** YouTube's player, when its API is there: going through it keeps its own buttons and state in step. */
   function player() {
@@ -182,9 +190,13 @@
       case 'pip':
         pip(!!msg.on);
         break;
+      case 'full':
+        full(!!msg.on);
+        break;
       case 'config':
         backgroundPlay = !!msg.backgroundPlay;
         if (msg.pip !== undefined) pip(!!msg.pip);
+        if (msg.full !== undefined) full(!!msg.full);
         break;
       case 'play':
         if (v && v.paused) play(v);

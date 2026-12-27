@@ -489,6 +489,25 @@ test('media: picture-in-picture shows only the video, and is undone when the win
   await until(() => !document.documentElement.hasAttribute('otaat-pip'), 'pip off');
 });
 
+test('media: sideways, the player fills the window with its controls kept, and leaving the video ends it', async () => {
+  const { document, window, app } = mediaPage();
+  await sleep(0);
+  media(app, 'full', { on: true });
+  await until(() => document.documentElement.hasAttribute('otaat-full'), 'sideways layout on');
+  const style = [...document.querySelectorAll('style[data-otaat]')].map((s) => s.textContent).join('');
+  assert.match(style, /html\[otaat-full\] #player-container-id/);
+  assert.match(style, /html\[otaat-full\] #movie_player \.html5-video-container/);
+  assert.doesNotMatch(style, /html\[otaat-full\] \.player-controls-content/, 'YouTube\'s controls stay usable');
+  media(app, 'full', { on: false });
+  await until(() => !document.documentElement.hasAttribute('otaat-full'), 'sideways layout off');
+  // A page loaded while the phone is sideways gets it with the rest of the settings.
+  media(app, 'config', { backgroundPlay: true, pip: false, full: true });
+  await until(() => document.documentElement.hasAttribute('otaat-full'), 'on from config');
+  // Off the video page (YouTube's own navigation), the page drops it by itself.
+  window.history.pushState({}, '', '/');
+  await until(() => !document.documentElement.hasAttribute('otaat-full'), 'off away from the video', 3000);
+});
+
 test('media: play, pause and skip buttons from the notification reach the video', async () => {
   const { video, app, isPaused } = mediaPage({ playing: true });
   await sleep(0);

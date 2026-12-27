@@ -315,7 +315,8 @@ final class Bridge {
                 }
                 if (msg.has("pip")) app.setPip(msg.optBoolean("pip"));
                 if (msg.has("backgroundPlay")) app.setBackgroundPlay(msg.optBoolean("backgroundPlay"));
-                if (msg.has("pip") || msg.has("backgroundPlay")) app.main.post(() -> {
+                if (msg.has("sidewaysFull")) app.setSidewaysFull(msg.optBoolean("sidewaysFull"));
+                if (msg.has("pip") || msg.has("backgroundPlay") || msg.has("sidewaysFull")) app.main.post(() -> {
                     if (app.youtube != null) app.youtube.playbackSettingsChanged();
                 });
                 return appSettings();
@@ -352,6 +353,7 @@ final class Bridge {
         r.put("importOthers", app.importOthers());
         r.put("pip", app.pip());
         r.put("backgroundPlay", app.backgroundPlay());
+        r.put("sidewaysFull", app.sidewaysFull());
         return r;
     }
 

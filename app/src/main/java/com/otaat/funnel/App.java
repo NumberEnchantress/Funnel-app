@@ -109,6 +109,15 @@ public final class App extends Application {
         prefs.edit().putBoolean("backgroundPlay", on).apply();
     }
 
+    /** Turning the phone sideways on a video shows only the video, over the whole screen. */
+    boolean sidewaysFull() {
+        return prefs.getBoolean("sidewaysFull", true);
+    }
+
+    void setSidewaysFull(boolean on) {
+        prefs.edit().putBoolean("sidewaysFull", on).apply();
+    }
+
     String folder() {
         return prefs.getString("folder", null);
     }

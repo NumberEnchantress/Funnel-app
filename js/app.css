@@ -22,17 +22,24 @@
   text-decoration: underline;
 }
 
-/* Picture-in-picture (js/media.js sets otaat-pip): only the video, filling the small window. */
-html[otaat-pip] body {
+/* Picture-in-picture (js/media.js sets otaat-pip): only the video, filling the small window.
+   The phone turned sideways on a video (otaat-full) uses the same layout, with YouTube's controls kept. */
+html[otaat-pip] body,
+html[otaat-full] body {
   overflow: hidden !important;
 }
 html[otaat-pip] ytm-mobile-topbar-renderer,
 html[otaat-pip] header,
-html[otaat-pip] ytm-pivot-bar-renderer {
+html[otaat-pip] ytm-pivot-bar-renderer,
+html[otaat-full] ytm-mobile-topbar-renderer,
+html[otaat-full] header,
+html[otaat-full] ytm-pivot-bar-renderer {
   display: none !important;
 }
 html[otaat-pip] #player-container-id,
-html[otaat-pip] .player-container {
+html[otaat-pip] .player-container,
+html[otaat-full] #player-container-id,
+html[otaat-full] .player-container {
   position: fixed !important;
   inset: 0 !important;
   width: 100vw !important;
@@ -45,18 +52,22 @@ html[otaat-pip] .player-container {
   background: #000 !important;
 }
 html[otaat-pip] #player-container-id #movie_player,
-html[otaat-pip] .player-container #movie_player {
+html[otaat-pip] .player-container #movie_player,
+html[otaat-full] #player-container-id #movie_player,
+html[otaat-full] .player-container #movie_player {
   width: 100% !important;
   height: 100% !important;
 }
 /* The video's own box has no height of its own in this layout: without this the picture is 0 px tall. */
-html[otaat-pip] #movie_player .html5-video-container {
+html[otaat-pip] #movie_player .html5-video-container,
+html[otaat-full] #movie_player .html5-video-container {
   position: absolute !important;
   inset: 0 !important;
   width: 100% !important;
   height: 100% !important;
 }
-html[otaat-pip] #movie_player video {
+html[otaat-pip] #movie_player video,
+html[otaat-full] #movie_player video {
   width: 100% !important;
   height: 100% !important;
   left: 0 !important;

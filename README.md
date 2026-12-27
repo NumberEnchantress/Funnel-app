@@ -103,6 +103,9 @@ doesn't come up on the phone.
   headphone and Bluetooth buttons work. How: YouTube's phone site pauses a video when the page is hidden
   (and when the window is as small as a picture-in-picture one, unless you have Premium), so while a
   video plays the app tells the page it is still in full view and full size.
+- **Sideways.** Turning the phone sideways on a video shows only the video, over the whole screen, with
+  YouTube's own controls; turn it back (or leave the video) to get the page back. A swipe from the edge shows
+  the system bars for a moment. **Settings → Playing videos → Full screen when sideways** turns it off.
 - **History.** The **↺** button (and the History link on the Logs, Later and Settings pages) lists the
   videos you've played in the app, newest first, with how far you got. A tap plays one again from
   there. The history is kept in the app only (the latest 2,000 videos); it isn't part of the log files, and
