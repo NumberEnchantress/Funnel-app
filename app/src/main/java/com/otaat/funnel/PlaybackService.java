@@ -28,7 +28,7 @@ import java.net.URL;
 
 /**
  * Background play: while a video is open, a media notification (and the lock screen) shows what is playing,
- * with back 10 s / play-pause / forward 10 s, and Android keeps the app alive with the screen off or in
+ * with back 10 s / play-pause / forward 10 s / sleep timer, and Android keeps the app alive with the screen off or in
  * another app. The video itself stays in the WebView; every button is passed on to MainActivity.
  */
 public class PlaybackService extends Service {
@@ -38,11 +38,14 @@ public class PlaybackService extends Service {
     static final String ACTION_BACK = "com.otaat.funnel.playback.BACK";
     static final String ACTION_FORWARD = "com.otaat.funnel.playback.FORWARD";
     static final String ACTION_CLOSE = "com.otaat.funnel.playback.CLOSE";
+    static final String ACTION_SLEEP = "com.otaat.funnel.playback.SLEEP";
 
     private static final String CHANNEL = "playback";
     private static final int NOTIFICATION_ID = 7;
     private static final int SEEK_SECONDS = 10;
-    private static final String CUSTOM_BACK = "back10", CUSTOM_FORWARD = "forward10";
+    private static final String CUSTOM_BACK = "back10", CUSTOM_FORWARD = "forward10", CUSTOM_SLEEP = "sleep";
+    /** The sleep timer's steps, in minutes; each tap on the moon goes to the next (after the last: off). */
+    static final int[] SLEEP_MINUTES = {15, 30, 60};
 
     /** The running service, if any (one process, main thread only). */
     private static PlaybackService running;
@@ -54,6 +57,10 @@ public class PlaybackService extends Service {
     private Bitmap art;
     private boolean foreground;
     private boolean everForeground;
+    /** Sleep timer: the step chosen (-1: off) and when it ends (elapsedRealtime). */
+    private int sleepStep = -1;
+    private long sleepAt;
+    private final Runnable sleepTick = this::sleepTick;
 
     // ------------------------------------------------------------------ called by MainActivity
 
@@ -119,6 +126,7 @@ public class PlaybackService extends Service {
             public void onCustomAction(String action, Bundle extras) {
                 if (CUSTOM_BACK.equals(action)) send("seek", -SEEK_SECONDS);
                 else if (CUSTOM_FORWARD.equals(action)) send("seek", SEEK_SECONDS);
+                else if (CUSTOM_SLEEP.equals(action)) nextSleepStep();
             }
 
             @Override
@@ -170,6 +178,9 @@ public class PlaybackService extends Service {
                 send("pause", 0);
                 shutDown();
                 break;
+            case ACTION_SLEEP:
+                nextSleepStep();
+                break;
             default:
                 break;
         }
@@ -198,6 +209,8 @@ public class PlaybackService extends Service {
     }
 
     private void shutDown() {
+        App.get().main.removeCallbacks(sleepTick);
+        sleepStep = -1;
         stopForeground(STOP_FOREGROUND_REMOVE);
         foreground = false;
         stopSelf();
@@ -213,6 +226,52 @@ public class PlaybackService extends Service {
     private void send(String action, int by) {
         MainActivity m = App.get().youtube;
         if (m != null) m.mediaCommand(action, by);
+    }
+
+    // ------------------------------------------------------------------ sleep timer
+
+    /** Off → 15 → 30 → 60 minutes → off, each counted from the tap. */
+    private void nextSleepStep() {
+        sleepStep = sleepStep + 1 >= SLEEP_MINUTES.length ? -1 : sleepStep + 1;
+        App.get().main.removeCallbacks(sleepTick);
+        if (sleepStep >= 0) {
+            sleepAt = SystemClock.elapsedRealtime() + SLEEP_MINUTES[sleepStep] * 60_000L;
+            App.get().main.postDelayed(sleepTick, 1000);
+        }
+        apply();
+    }
+
+    /** Minutes left, rounded up (0 when the timer is off). */
+    private long sleepMinutesLeft() {
+        if (sleepStep < 0) return 0;
+        return Math.max(1, (sleepAt - SystemClock.elapsedRealtime() + 59_999) / 60_000);
+    }
+
+    /** Once a minute while the timer runs (the notification shows what's left); at the end the video stops. */
+    private void sleepTick() {
+        if (sleepStep < 0 || running != this) return;
+        long left = sleepAt - SystemClock.elapsedRealtime();
+        if (left <= 0) {
+            Log.i(App.TAG, "sleep timer: stopping the video");
+            send("pause", 0);
+            shutDown();
+            return;
+        }
+        apply();
+        // The next whole minute, so "12 min" turns into "11 min" on time.
+        long next = left % 60_000;
+        App.get().main.postDelayed(sleepTick, next == 0 ? 60_000 : next);
+    }
+
+    /** The notification's second line: the channel, and the time left when the sleep timer runs. */
+    private String subtitle(String base) {
+        if (sleepStep < 0) return base;
+        String t = "stops in " + sleepMinutesLeft() + " min";
+        return base.isEmpty() ? t : base + " · " + t;
+    }
+
+    private String sleepLabel() {
+        return sleepStep < 0 ? "Sleep timer" : "Sleep timer: " + sleepMinutesLeft() + " min left (tap for more or off)";
     }
 
     // ------------------------------------------------------------------ notification
@@ -249,6 +308,7 @@ public class PlaybackService extends Service {
                 .setActions(actions)
                 .addCustomAction(new PlaybackState.CustomAction.Builder(CUSTOM_BACK, "Back 10 seconds", R.drawable.ic_replay_10).build())
                 .addCustomAction(new PlaybackState.CustomAction.Builder(CUSTOM_FORWARD, "Forward 10 seconds", R.drawable.ic_forward_10).build())
+                .addCustomAction(new PlaybackState.CustomAction.Builder(CUSTOM_SLEEP, sleepLabel(), R.drawable.ic_sleep).build())
                 .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, position, playing ? 1f : 0f,
                         SystemClock.elapsedRealtime())
                 .build());
@@ -256,7 +316,7 @@ public class PlaybackService extends Service {
         Notification.Builder n = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_play)
                 .setContentTitle(title.isEmpty() ? "YouTube" : title)
-                .setContentText(s.optBoolean("ad") ? "Ad" : channel)
+                .setContentText(subtitle(s.optBoolean("ad") ? "Ad" : channel))
                 .setContentIntent(session.getController().getSessionActivity())
                 .setDeleteIntent(action(ACTION_CLOSE, 5))
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -268,6 +328,8 @@ public class PlaybackService extends Service {
                         ? new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_pause), "Pause", action(ACTION_PAUSE, 2)).build()
                         : new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_play), "Play", action(ACTION_PLAY, 3)).build())
                 .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_forward_10), "Forward 10 seconds", action(ACTION_FORWARD, 4)).build())
+                .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_sleep),
+                        sleepStep < 0 ? "Sleep timer" : sleepMinutesLeft() + " min", action(ACTION_SLEEP, 6)).build())
                 .setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken()).setShowActionsInCompactView(0, 1, 2));
         if (art != null) n.setLargeIcon(art);
         // Ongoing (can't be swiped away) only while playing; paused, it can be dismissed, which stops it.

@@ -99,7 +99,8 @@ doesn't come up on the phone.
   **Settings → Playing videos**. With picture-in-picture on, going Home (or to another app) while a video
   plays keeps it playing in a small window; closing that window stops it. With background play on, a video
   keeps playing with the screen off or the app in the background. While a video is playing there is a
-  media notification (also on the lock screen) with pause / play and back / forward 10 seconds, and
+  media notification (also on the lock screen) with pause / play, back / forward 10 seconds and a sleep
+  timer (the moon: each tap sets 15, 30 or 60 minutes, then off; when it runs out the video stops), and
   headphone and Bluetooth buttons work. How: YouTube's phone site pauses a video when the page is hidden
   (and when the window is as small as a picture-in-picture one, unless you have Premium), so while a
   video plays the app tells the page it is still in full view and full size.
