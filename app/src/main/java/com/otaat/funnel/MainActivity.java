@@ -641,10 +641,7 @@ public class MainActivity extends Activity implements Bridge.Host {
     protected void onStop() {
         started = false;
         if (web != null && pipJustClosed) {
-            // The small window was closed: the video stops, as it does in YouTube's own app.
-            mediaCommand("pause", 0);
-            PlaybackService.stop();
-            web.onPause();
+            stopAfterPipClosed();
         } else if (web != null && !playsInBackground()) {
             web.onPause();
         }
@@ -765,13 +762,35 @@ public class MainActivity extends Activity implements Bridge.Host {
         super.onPictureInPictureModeChanged(inPip, c);
         if (web == null) return;
         barFrame.setVisibility(inPip ? View.GONE : View.VISIBLE);
-        if (!inPip) pipJustClosed = true;
+        if (!inPip) {
+            // Closing the small window stops the activity: Android does that before this call (its own
+            // recipe tells "closed" from "expanded" by the activity already being stopped), but onStop may
+            // also come after, so both orders end the same way.
+            if (!started) stopAfterPipClosed();
+            else pipJustClosed = true;
+        }
         try {
             JSONObject inner = new JSONObject().put("type", "media").put("action", "pip").put("on", inPip);
             push(new JSONObject().put("type", "message").put("message", inner));
         } catch (JSONException ignored) {
             // not possible
         }
+    }
+
+    /** The small window was closed: the video stops, as it does in YouTube's own app. */
+    private void stopAfterPipClosed() {
+        pipJustClosed = false;
+        mediaCommand("pause", 0);
+        // Not playing from here on, whatever the page says next: the view stops being held "visible", so
+        // the browser pauses the video by itself even if the message above were lost.
+        try {
+            media.put("playing", false);
+        } catch (JSONException ignored) {
+            // not possible
+        }
+        PlaybackService.stop();
+        if (web instanceof PlayerWebView) ((PlayerWebView) web).release();
+        web.onPause();
     }
 
     @Override
