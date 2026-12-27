@@ -15,6 +15,14 @@ the engine of the [One Thing At A Time](https://github.com/NumberEnchantress/One
 | **Next →** | Shows the next video | `skipped` |
 | **Later** | Saves it to your YouTube **Watch later** playlist and shows the next one. If YouTube refuses or doesn't answer (or you're signed out), it goes on the app's **Later list** instead, and the log says so. | `deferred` |
 | **Queue** | Adds it to **Up next** (the app's own play queue: YouTube's phone site has none) and shows the next one. When a video ends, the first one in Up next plays. | `queued` |
+| **↶** (Undo) | Takes back your last Next / Later / Queue on this page (press again for the one before). See below. | `undone` |
+
+- **Undo.** The small **↶** at the end of the buttons takes back the last Next, Later or Queue made on
+  the page you're on (greyed out when there is nothing to take back; a long press says what it would undo).
+  The video counts as unsorted again and comes back on screen (on Shorts, the player goes back to it when it can), today's
+  count drops by one, and an app Later-list or Up next entry that press made goes again. A video saved to
+  YouTube's own Watch later stays there, and the message says so. The log keeps both entries: the original
+  stays in its file and an `undone` entry, in `undone.phone.md`, says what was taken back and when.
 
 The row under the buttons is always there, one tap each: today's count, **Logs**, **Watch later**,
 **Later list** (with Up next) and **Settings**.
@@ -54,8 +62,14 @@ OTAAT/
       skipped.phone.md
       deferred.phone.md
       queued.phone.md
+      undone.phone.md    ← presses taken back with Undo (extension 1.2.0)
       events.phone.jsonl
 ```
+
+Undo never removes a line: the original entry stays and an `undone` entry follows it, in `undone.*.md`,
+with a note like `undid Next from 2026-11-02 14:03:22`; in the JSONL its record ends with `"undoes":<id>`,
+the id of the entry it took back. The app reads these in other devices' files too: an item undone on the PC
+can come up on the phone again.
 
 The device name (`phone`) can be changed in Settings. Every entry is first stored in the app's own
 database; the files follow within a couple of seconds, and straight away when you leave the app. With no

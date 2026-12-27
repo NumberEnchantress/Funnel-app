@@ -40,7 +40,7 @@ final class Bridge {
     }
 
     private static final Set<String> YOUTUBE_ALLOWED = new HashSet<>(Arrays.asList(
-            "hello", "ui.update", "ui.toast", "log", "filterSorted", "counts", "openPage",
+            "hello", "ui.update", "ui.toast", "log", "undo", "filterSorted", "counts", "openPage",
             "later.nativeConfirmed", "settings.get", "queue.add", "queue.ended", "media.state"));
 
     private static final Set<String> PAGES_ALLOWED = new HashSet<>(Arrays.asList(
@@ -227,10 +227,23 @@ final class Bridge {
                 JSONArray entries = msg.optJSONArray("entries");
                 if (entries == null) entries = new JSONArray();
                 int[] repeats = {0};
-                List<Format.Event> stored = store.addEvents(entries, app.seenRepeatHours(), repeats);
+                List<Long> ids = new ArrayList<>();
+                List<Format.Event> stored = store.addEvents(entries, app.seenRepeatHours(), repeats, ids);
                 if (!stored.isEmpty()) app.scheduleSync(1500);
                 r.put("stored", stored.size() + repeats[0]);
                 r.put("handled", entries.length());
+                // The stored entries' ids, in order (Undo names the entry it takes back by its id).
+                r.put("ids", new JSONArray(ids));
+                r.put("counts", store.countsFor(today()));
+                return r;
+            }
+            case "undo": {
+                // The page names the press by the id `log` gave it; the store checks it is one that can be undone.
+                Store.Undone u = msg.has("id") ? store.undo(msg.optLong("id"), msg.optString("surface"), msg.optString("pageUrl")) : null;
+                if (u != null) app.scheduleSync(1500);
+                // (No other tab to tell, as the extension does with unsortedPing: the app shows one page, and
+                // that page took the item back itself.)
+                r.put("ok", u != null);
                 r.put("counts", store.countsFor(today()));
                 return r;
             }
@@ -321,9 +334,11 @@ final class Bridge {
                 });
                 return appSettings();
             case "queue.add": {
-                int size = store.queueAdd(msg.optJSONObject("item"));
+                boolean[] added = {false};
+                int size = store.queueAdd(msg.optJSONObject("item"), added);
                 r.put("ok", size >= 0);
                 r.put("size", size);
+                r.put("added", size >= 0 && added[0]); // false: it was waiting there already
                 return r;
             }
             case "queue.list":

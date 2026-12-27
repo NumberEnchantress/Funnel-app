@@ -71,7 +71,7 @@ public class MainActivity extends Activity implements Bridge.Host {
     private FrameLayout root, barFrame;
     private LinearLayout bar, buttons;
     private TextView status, message, countChip, folderChip;
-    private Button next, later, queue;
+    private Button next, later, queue, undo;
     private View customView;
     private WebChromeClient.CustomViewCallback customCallback;
     private ScriptHandler script;
@@ -229,6 +229,14 @@ public class MainActivity extends Activity implements Bridge.Host {
         next = bigButton("Next →", true, v -> command("next"));
         later = bigButton("Later", false, v -> command("later"));
         queue = bigButton("Queue", false, v -> command("queue"));
+        // Undo: a small button at the end, always there (greyed out when there is nothing to take back), so
+        // the other buttons never move under your thumb.
+        undo = bigButton("↶", false, v -> command("undo"));
+        undo.setContentDescription("Undo");
+        undo.setTextSize(20);
+        undo.setPadding(0, 0, 0, 0);
+        undo.setMinWidth(0);
+        undo.setMinimumWidth(0);
         LinearLayout.LayoutParams lp;
         lp = new LinearLayout.LayoutParams(0, dp(48), 2f);
         lp.setMargins(dp(2), dp(2), dp(4), dp(2));
@@ -237,8 +245,11 @@ public class MainActivity extends Activity implements Bridge.Host {
         lp.setMargins(dp(4), dp(2), dp(4), dp(2));
         buttons.addView(later, lp);
         lp = new LinearLayout.LayoutParams(0, dp(48), 1.2f);
-        lp.setMargins(dp(4), dp(2), dp(2), dp(2));
+        lp.setMargins(dp(4), dp(2), dp(4), dp(2));
         buttons.addView(queue, lp);
+        lp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        lp.setMargins(dp(4), dp(2), dp(2), dp(2));
+        buttons.addView(undo, lp);
         bar.addView(buttons);
 
         // Always there, one tap each: today's count, Logs, Watch later, Later list, History, Settings. The row always
@@ -509,6 +520,17 @@ public class MainActivity extends Activity implements Bridge.Host {
         }
     }
 
+    /** Items undone on another device: they may come up in the feed again (the extension's unsortedPing). */
+    void unsortedElsewhere(List<String> keys) {
+        try {
+            JSONObject ping = new JSONObject().put("keys", new JSONArray(keys)).put("ts", System.currentTimeMillis());
+            JSONObject change = new JSONObject().put("unsortedPing", new JSONObject().put("newValue", ping));
+            push(new JSONObject().put("type", "storage").put("changes", change));
+        } catch (JSONException ignored) {
+            // not possible
+        }
+    }
+
     // ------------------------------------------------------------------ Bridge.Host
 
     @Override
@@ -520,7 +542,13 @@ public class MainActivity extends Activity implements Bridge.Host {
         later.setEnabled(uiState.optBoolean("laterEnabled"));
         queue.setVisibility(uiState.optBoolean("showQueue") ? View.VISIBLE : View.GONE);
         queue.setEnabled(uiState.optBoolean("queueEnabled"));
-        for (Button b : new Button[] {next, later, queue}) b.setAlpha(b.isEnabled() ? 1f : 0.4f);
+        undo.setEnabled(uiState.optBoolean("undoEnabled"));
+        // What it would take back ("Undo: take back the last Later"), shown on a long press and read out by
+        // TalkBack (its label always starts "Undo"). The keyboard shortcut in the engine's title is desktop-only.
+        String undoTitle = uiState.optString("undoTitle", "").replace(" (Alt+Shift+U)", "");
+        undo.setContentDescription(undoTitle.startsWith("Undo") ? undoTitle : "Undo");
+        undo.setTooltipText(undoTitle.isEmpty() ? "Undo" : undoTitle);
+        for (Button b : new Button[] {next, later, queue, undo}) b.setAlpha(b.isEnabled() ? 1f : 0.4f);
         refreshChips();
     }
 

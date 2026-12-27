@@ -10,8 +10,8 @@ import java.util.LinkedHashMap;
  * Test helper (tests/format.test.js): reads events from stdin, one per line, tab-separated base64 fields
  * ("-" = absent), and prints the app's Markdown line, JSONL line and file header for each, base64-encoded,
  * so the test can compare them byte for byte with the extension's shared/format.js.
- * Fields: id ts day action site key kind url title author snippet surface pageUrl thumb note extra
- * (extra: base64 key,value,key,value… or "-").
+ * Fields: id ts day action site key kind url title author snippet surface pageUrl thumb note extra [undoes]
+ * (extra: base64 key,value,key,value… or "-"; undoes, optional: base64 id or "-").
  */
 public class FormatCheck {
     static String dec(String s) {
@@ -50,6 +50,7 @@ public class FormatCheck {
                 String[] kv = f[15].isEmpty() ? new String[0] : f[15].split(",");
                 for (int i = 0; i + 1 < kv.length; i += 2) ev.extra.put(dec(kv[i]), dec(kv[i + 1]));
             }
+            if (f.length > 16 && !f[16].equals("-")) ev.undoes = Long.parseLong(dec(f[16]));
             out.append(enc(Format.mdLine(ev))).append('\t').append(enc(Format.jsonlLine(ev))).append('\t')
                     .append(enc(Format.fileHeader(ev.action, Format.dayOf(ev)))).append('\t')
                     .append(enc(Format.mdPath(ev, "phone") + "|" + Format.jsonlPath(ev, "phone"))).append('\n');

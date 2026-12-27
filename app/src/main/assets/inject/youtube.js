@@ -13,7 +13,7 @@
   }
   const TOKEN = '@TOKEN@';
   const OTAAT_INITIAL_SETTINGS = /*@SETTINGS@*/null;
-  const HIDE_CSS = "/*\n * One Thing At A Time — hiding rules.\n * Every rule is gated by attributes the content script sets on <html>, so nothing changes\n * on pages (or settings) where the extension is not active.\n *   otaat-q          feed is shown one item at a time      otaat-mode   collapse | spotlight\n *   otaat-loadmore   briefly reveal the feed's loader      otaat-hide-* individual hide switches\n */\n\n/* ===================================================================== generic feed */\n\nhtml[otaat-q][otaat-mode=\"collapse\"] [otaat-item]:not([otaat-current]) {\n  display: none !important;\n}\nhtml[otaat-q][otaat-mode=\"spotlight\"] [otaat-item]:not([otaat-current]) {\n  visibility: hidden !important;\n}\n\n/*\n * A feed you just left (e.g. by opening an item) can stay on screen for a moment while the site builds the\n * next page. Its container is marked otaat-retired until it is gone, and stays one-at-a-time on its own,\n * so the rest of the feed never flashes into view. These mirror the rules for live feeds below, but apply\n * only inside that container (plus html[otaat-retiring] for the few feed extras outside it).\n */\n[otaat-retired=\"collapse\"] [otaat-item]:not([otaat-current]) {\n  display: none !important;\n}\n[otaat-retired=\"spotlight\"] [otaat-item]:not([otaat-current]),\n[otaat-retired=\"spotlight\"] > :not([otaat-current]) {\n  visibility: hidden !important;\n}\nytd-rich-grid-renderer[otaat-retired] > #contents > :not([otaat-current]):not([otaat-has-current]),\nytm-rich-grid-renderer[otaat-retired] .rich-grid-renderer-contents > :not([otaat-current]):not([otaat-has-current]),\n:is(ytd-rich-grid-renderer, ytm-rich-grid-renderer)[otaat-retired] :is(ytd-rich-item-renderer, ytm-rich-item-renderer):not([otaat-current]),\nytd-rich-grid-renderer[otaat-retired] ytd-rich-shelf-renderer[otaat-has-current] :is(#show-more-button, #dismissible-button, .button-container),\nshreddit-feed[otaat-retired] > :not([otaat-current]):not([otaat-has-current]),\nhtml[otaat-retiring][otaat-site=\"reddit\"] community-highlight-carousel,\nhtml[otaat-retiring][otaat-site=\"x\"] [data-testid=\"pillLabel\"] {\n  display: none !important;\n}\nytd-rich-grid-renderer[otaat-retired] {\n  --ytd-rich-grid-items-per-row: 1 !important;\n  --ytd-rich-grid-slim-items-per-row: 1 !important;\n  --ytd-rich-grid-posts-per-row: 1 !important;\n}\nytd-rich-grid-renderer[otaat-retired] ytd-rich-item-renderer[otaat-current] {\n  width: var(--otaat-card) !important;\n  max-width: none !important;\n  margin-left: auto !important;\n  margin-right: auto !important;\n}\nytd-rich-grid-renderer[otaat-retired] ytd-rich-item-renderer[otaat-current]:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2) {\n  width: var(--otaat-short-card) !important;\n}\n\n/* ===================================================================== YouTube */\n\n/*\n * The one item on show is sized to the window, so it fills the space the rest of the feed used to take:\n * as wide as fits with its title and the bar still on screen (a Short: as tall as fits).\n */\nhtml[otaat-site=\"youtube\"] {\n  --otaat-card: min(1280px, calc(100% - 32px), max(400px, calc((100vh - 300px) * 16 / 9)));\n  --otaat-short-card: min(360px, calc(100% - 32px), max(240px, calc((100vh - 300px) * 9 / 16)));\n}\n\n/*\n * Watch page with the recommendations hidden: their column goes too (unless it holds a playlist, live chat\n * or an open panel such as the transcript), and the video is centred, sized so its title stays on screen.\n * A sponsored panel does not count as an open panel: YouTube opens one there on some page loads, and before 1.1.9\n * that kept the column, and the ad, on screen (seen live 25 Dec 2026).\n */\nhtml[otaat-hide-yt-related] ytd-watch-flexy:not([theater]):not([fullscreen]):not(:has(#secondary :is(ytd-playlist-panel-renderer:not([hidden]), ytd-live-chat-frame, ytd-engagement-panel-section-list-renderer[visibility=\"ENGAGEMENT_PANEL_VISIBILITY_EXPANDED\"]:not([target-id=\"engagement-panel-ads\"]), ytd-donation-shelf-renderer:not([hidden])))) #secondary {\n  display: none !important;\n}\nhtml[otaat-hide-yt-related] ytd-watch-flexy:not([theater]):not([fullscreen]):not(:has(#secondary :is(ytd-playlist-panel-renderer:not([hidden]), ytd-live-chat-frame, ytd-engagement-panel-section-list-renderer[visibility=\"ENGAGEMENT_PANEL_VISIBILITY_EXPANDED\"]:not([target-id=\"engagement-panel-ads\"]), ytd-donation-shelf-renderer:not([hidden])))) #primary {\n  box-sizing: border-box !important;\n  width: 100% !important;\n  max-width: min(1280px, calc((100vh - 246px) * 16 / 9 + 48px)) !important;\n  margin-left: auto !important;\n  margin-right: auto !important;\n  padding-left: 24px !important;\n  padding-right: 24px !important;\n}\n\n/* Feed grid: only the current item (and the shelf that contains it) stays. */\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-grid-renderer > #contents > :not([otaat-current]):not([otaat-has-current]):not(ytd-continuation-item-renderer),\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-grid-renderer ytd-rich-item-renderer:not([otaat-current]) {\n  display: none !important;\n}\n/* The grid's \"load more\" trigger stays hidden, or YouTube would load the whole feed forever. */\nhtml[otaat-q][otaat-site=\"youtube\"]:not([otaat-loadmore]) ytd-rich-grid-renderer ytd-continuation-item-renderer {\n  display: none !important;\n}\n/* (YouTube caps the grid at one column's width; the one item may be wider than a grid column) */\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-grid-renderer > #contents,\nytd-rich-grid-renderer[otaat-retired] > #contents {\n  max-width: none !important;\n}\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-grid-renderer {\n  --ytd-rich-grid-items-per-row: 1 !important;\n  --ytd-rich-grid-slim-items-per-row: 1 !important;\n  --ytd-rich-grid-posts-per-row: 1 !important;\n}\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-item-renderer[otaat-current] {\n  width: var(--otaat-card) !important;\n  max-width: none !important;\n  margin-left: auto !important;\n  margin-right: auto !important;\n}\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-item-renderer[otaat-current]:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2) {\n  width: var(--otaat-short-card) !important;\n}\n/* Room below the one item as tall as the bar (--otaat-clear), so it can always be scrolled clear of it. */\nhtml[otaat-q][otaat-mode=\"collapse\"] :is(ytd-rich-grid-renderer, ytm-rich-grid-renderer, shreddit-feed),\n:is(ytd-rich-grid-renderer, ytm-rich-grid-renderer, shreddit-feed)[otaat-retired] {\n  padding-bottom: var(--otaat-clear, 0px) !important;\n}\n/* The one item sits in the middle of the free space (--otaat-stage, set only where the feed starts high up). */\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-grid-renderer > #contents,\nytd-rich-grid-renderer[otaat-retired] > #contents {\n  min-height: var(--otaat-stage, 0px) !important;\n  align-content: center !important;\n}\n/* Shelf chrome (titles stay, \"show more\" / dismiss controls go). */\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-shelf-renderer[otaat-has-current] :is(#show-more-button, #dismissible-button, .button-container) {\n  display: none !important;\n}\n\n/* m.youtube.com (Firefox for Android): the same one-item grid, with ytm-* elements. Already one column. */\nhtml[otaat-q][otaat-site=\"youtube\"] ytm-rich-grid-renderer .rich-grid-renderer-contents > :not([otaat-current]):not([otaat-has-current]):not(ytm-continuation-item-renderer),\nhtml[otaat-q][otaat-site=\"youtube\"] ytm-rich-grid-renderer ytm-rich-item-renderer:not([otaat-current]) {\n  display: none !important;\n}\nhtml[otaat-q][otaat-site=\"youtube\"] ytm-rich-grid-renderer .rich-grid-renderer-contents,\nytm-rich-grid-renderer[otaat-retired] .rich-grid-renderer-contents {\n  min-height: var(--otaat-stage, 0px) !important;\n  display: flex !important;\n  flex-direction: column !important;\n  justify-content: center !important;\n}\n/* Channel pages list videos as small rows: the one on show becomes a full-width card, picture on top. */\nhtml[otaat-q][otaat-site=\"youtube\"] ytm-rich-item-renderer[otaat-current],\nytm-rich-grid-renderer[otaat-retired] ytm-rich-item-renderer[otaat-current] {\n  display: block !important;\n  width: 100% !important;\n}\n:is(html[otaat-q][otaat-site=\"youtube\"], ytm-rich-grid-renderer[otaat-retired]) ytm-rich-item-renderer[otaat-current] .YtmCompactMediaItemHost {\n  flex-direction: column !important;\n  align-items: stretch !important;\n  gap: 10px !important;\n}\n:is(html[otaat-q][otaat-site=\"youtube\"], ytm-rich-grid-renderer[otaat-retired]) ytm-rich-item-renderer[otaat-current] .YtmCompactMediaItemImage {\n  width: 100% !important;\n  max-width: none !important;\n}\n:is(html[otaat-q][otaat-site=\"youtube\"], ytm-rich-grid-renderer[otaat-retired]) ytm-rich-item-renderer[otaat-current] .YtmCompactMediaItemImage ytm-compact-thumbnail {\n  width: 100% !important;\n  height: auto !important;\n  aspect-ratio: 16 / 9 !important;\n}\n:is(html[otaat-q][otaat-site=\"youtube\"], ytm-rich-grid-renderer[otaat-retired]) ytm-rich-item-renderer[otaat-current] .YtmCompactMediaItemMetadata {\n  width: 100% !important;\n  box-sizing: border-box !important;\n}\nhtml[otaat-q][otaat-site=\"youtube\"]:not([otaat-loadmore]) ytm-rich-grid-renderer ytm-continuation-item-renderer {\n  display: none !important;\n}\n/*\n * Home and Subscriptions on the phone site: the one video as a featured card, inset with rounded corners and\n * larger text, so it holds the screen. (Also while the feed is retired, so it doesn't snap back meanwhile.)\n */\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) ytm-rich-item-renderer[otaat-current] {\n  padding: 0 12px !important;\n  box-sizing: border-box !important;\n}\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) ytm-rich-item-renderer[otaat-current] :is(yt-thumbnail-view-model, .media-item-thumbnail-container, ytm-thumbnail-cover) {\n  border-radius: 12px !important;\n  overflow: hidden !important;\n}\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) ytm-rich-item-renderer[otaat-current] :is(h3, h3 *) {\n  font-size: 20px !important;\n  line-height: 26px !important;\n}\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) ytm-rich-item-renderer[otaat-current] :is(yt-content-metadata-view-model, ytm-badge-and-byline-renderer) :is(span, div) {\n  font-size: 14px !important;\n  line-height: 20px !important;\n}\n/* Titles: room for three lines at the larger size (YouTube caps them at two lines of its own size). */\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) ytm-rich-item-renderer[otaat-current] h3 * {\n  max-height: none !important;\n  -webkit-line-clamp: 3 !important;\n}\n/* A video from a shelf (\"Breaking news\", …) gets the full width too, not its narrow place in the row\n   (YouTube puts an inline width on shelf items, hence !important). */\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) .rich-shelf-content[otaat-has-current] {\n  overflow: visible !important;\n  justify-content: center !important;\n}\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) .rich-shelf-content > ytm-rich-item-renderer[otaat-current] {\n  width: 100% !important;\n  max-width: none !important;\n  flex: 1 1 100% !important;\n  margin: 0 !important;\n}\n/* Shorts are tall: centred, at a width that still fits the screen. */\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) ytm-rich-item-renderer[otaat-current]:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytm-reel-item-renderer) {\n  width: min(62vw, 300px) !important;\n  flex: 0 0 auto !important;\n  margin: 0 auto !important;\n}\n\n/* Shorts player: only the active Short is visible (a smooth scroll after Next would show a strip of the next). */\nhtml[otaat-surface=\"shorts\"][otaat-mode=\"native\"] shorts-carousel:has(.ytShortsCarouselCarouselItem[aria-hidden=\"false\"]) .ytShortsCarouselCarouselItem[aria-hidden=\"true\"] {\n  visibility: hidden !important;\n}\n\n/* The phone site's \"Open App\" header button (a link into the YouTube app). */\nhtml[otaat-site=\"youtube\"] :is(.mobile-topbar-header-sign-in-button:has(a[href^=\"intent:\"]), ytm-button-renderer:has(> a[href^=\"intent:\"])) {\n  display: none !important;\n}\n\nhtml[otaat-hide-yt-related] :is(ytm-watch, ytm-single-column-watch-next-results-renderer) .related-items-container {\n  display: none !important;\n}\nhtml[otaat-hide-yt-search] ytm-search :is(ytm-reel-shelf-renderer, grid-shelf-view-model, ytm-shelf-renderer, ytm-horizontal-card-list-renderer) {\n  display: none !important;\n}\nhtml[otaat-hide-ads][otaat-site=\"youtube\"] :is(\n  ytm-ad-slot-renderer,\n  ytm-promoted-sparkles-web-renderer,\n  ytm-promoted-video-renderer,\n  ytm-companion-slot,\n  ytm-rich-item-renderer:has(ytm-ad-slot-renderer, ad-slot-renderer)\n) {\n  display: none !important;\n}\n\n/* Watch page: recommended videos (side column and below the video). */\nhtml[otaat-hide-yt-related] :is(ytd-watch-next-secondary-results-renderer, ytd-watch-flexy #related) {\n  display: none !important;\n}\n\n/*\n * End-of-video wall, fullscreen \"more videos\" grid (and its button), autoplay countdown, suggestion cards.\n * Never the player itself: YouTube also puts some of these names on the player as state classes (in\n * fullscreen it adds ytp-fullscreen-grid-peeking to it). Before 1.1.7 that made this rule set the player to\n * display:none; tested by adding the class by hand. The fullscreen blur users saw was not reproduced, so what\n * was left on screen is not known.\n */\nhtml[otaat-hide-yt-endscreen] :is(\n  .ytp-endscreen-content,\n  .ytp-fullscreen-grid,\n  .ytp-fullscreen-grid-hover-overlay,\n  .ytp-fullscreen-grid-expand-button,\n  .ytp-more-videos-button,\n  .ytp-autonav-endscreen-countdown-overlay,\n  .ytp-autonav-endscreen-upnext-container,\n  .ytp-ce-video,\n  .ytp-ce-playlist,\n  .ytp-pause-overlay,\n  .ytp-suggestion-set,\n  .videowall-endscreen\n):not(.html5-video-player, #movie_player) {\n  display: none !important;\n}\n/* The phone site's fullscreen \"More videos\" button and the row of recommendations it opens, and the dimming\n   behind that row (youtube.js also closes the row at once, so the player leaves its \"expanded\" state). */\nhtml[otaat-hide-yt-endscreen] :is(ytm-fullscreen-related-videos-entry-point-view-model, .fullscreen-watch-next-entrypoint-wrapper, .ytFullscreenVideoRecommendationsHost) {\n  display: none !important;\n}\nhtml[otaat-hide-yt-endscreen] .player-controls-background.fullscreen-recs-expanded {\n  background: transparent !important;\n}\n\n/* Search results: recommendation shelves YouTube injects between results (Shorts, \"For you\", \"People also watched\"). */\nhtml[otaat-hide-yt-search] ytd-search :is(grid-shelf-view-model, ytd-shelf-renderer, ytd-reel-shelf-renderer, ytd-horizontal-card-list-renderer) {\n  display: none !important;\n}\n\nhtml[otaat-hide-ads][otaat-site=\"youtube\"] :is(\n  ytd-search-pyv-renderer,\n  ytd-ad-slot-renderer,\n  ytd-in-feed-ad-layout-renderer,\n  ytd-banner-promo-renderer,\n  ytd-statement-banner-renderer,\n  ytd-promoted-sparkles-web-renderer,\n  ytd-display-ad-renderer,\n  #masthead-ad,\n  #player-ads,\n  ytd-engagement-panel-section-list-renderer[target-id=\"engagement-panel-ads\"],\n  ytd-rich-item-renderer:has(ytd-ad-slot-renderer),\n  ytd-rich-section-renderer:has(ytd-statement-banner-renderer, ytd-banner-promo-renderer)\n) {\n  display: none !important;\n}\n\n/* ===================================================================== Reddit */\n\nhtml[otaat-q][otaat-site=\"reddit\"] shreddit-feed > :not([otaat-current]):not([otaat-has-current]):not(faceplate-partial[slot=\"load-after\"]),\nhtml[otaat-q][otaat-site=\"reddit\"] shreddit-feed :is(hr, shreddit-ad-post),\nhtml[otaat-q][otaat-site=\"reddit\"] community-highlight-carousel {\n  display: none !important;\n}\nhtml[otaat-q][otaat-site=\"reddit\"]:not([otaat-loadmore]) shreddit-feed faceplate-partial[slot=\"load-after\"] {\n  display: none !important;\n}\nhtml[otaat-q][otaat-site=\"reddit\"][otaat-loadmore] shreddit-feed:not([otaat-retired]) faceplate-partial[slot=\"load-after\"] {\n  display: block !important;\n}\n\n/* The one post sits in the middle of the free space (--otaat-stage, set only where the feed starts high up). */\nhtml[otaat-q][otaat-site=\"reddit\"] shreddit-feed,\nshreddit-feed[otaat-retired] {\n  min-height: var(--otaat-stage, 0px) !important;\n  justify-content: center !important;\n}\n\n/* Posts under the comments and beside a post. */\nhtml[otaat-hide-reddit-related] :is(#mosaic-pdp-feed, pdp-right-rail, reddit-pdp-right-rail-post, shreddit-related-posts) {\n  display: none !important;\n}\n\n/* Sidebar post lists everywhere; the whole sidebar on Home / Popular / All (it is only lists there). */\nhtml[otaat-hide-reddit-sidebar] :is(recent-posts, reddit-recent-pages),\nhtml[otaat-hide-reddit-sidebar] #right-sidebar-container :is(ul, ol):has(a[href*=\"/comments/\"]),\nhtml[otaat-hide-reddit-sidebar]:is([otaat-surface=\"home\"], [otaat-surface=\"popular\"], [otaat-surface=\"all\"]) #right-sidebar-container {\n  display: none !important;\n}\n/* ...and its column goes with it: the feed is centred instead of leaving an empty column on the right. */\nhtml[otaat-hide-reddit-sidebar]:is([otaat-surface=\"home\"], [otaat-surface=\"popular\"], [otaat-surface=\"all\"]) .main-container:has(> #right-sidebar-container) {\n  grid-template-columns: minmax(0, 760px) !important;\n  justify-content: center !important;\n}\n\nhtml[otaat-hide-ads][otaat-site=\"reddit\"] :is(\n  shreddit-ad-post,\n  shreddit-sidebar-ad,\n  shreddit-comments-page-ad,\n  shreddit-comment-tree-ads,\n  shreddit-post[promoted]\n) {\n  display: none !important;\n}\n\n/* ===================================================================== X / Twitter */\n\n/* Timeline posts other than the current one: invisible but still laid out (the list is virtualized). */\nhtml[otaat-q][otaat-site=\"x\"] [data-testid=\"primaryColumn\"] [data-testid=\"cellInnerDiv\"]:not([otaat-current]),\nhtml[otaat-q][otaat-site=\"x\"] main [id^=\"urt:\"] > ul > li:not([otaat-current]) {\n  visibility: hidden !important;\n}\n/* \"Show N posts\" pills would only insert more posts above. */\nhtml[otaat-q][otaat-site=\"x\"] [data-testid=\"pillLabel\"] {\n  display: none !important;\n}\n\n/* Trending / who to follow sidebar. The search box stays usable. */\nhtml[otaat-hide-x-sidebar] [data-testid=\"sidebarColumn\"],\nhtml[otaat-hide-x-sidebar] main ~ aside {\n  visibility: hidden !important;\n}\nhtml[otaat-hide-x-sidebar] [data-testid=\"sidebarColumn\"] :is(form[role=\"search\"], [role=\"listbox\"], [data-testid^=\"typeahead\"]),\nhtml[otaat-hide-x-sidebar] main ~ aside :is(form, [role=\"search\"], [role=\"combobox\"], [role=\"listbox\"]) {\n  visibility: visible !important;\n}\n\n/* \"Who to follow\" blocks inside profile timelines (invisible, not removed: the list is virtualized). */\nhtml[otaat-hide-x-sidebar][otaat-surface=\"profile\"] [data-testid=\"primaryColumn\"] [data-testid=\"cellInnerDiv\"]:is(\n  :has([data-testid=\"UserCell\"]),\n  :has(a[href^=\"/i/connect_people\"]),\n  :has(> div > div > h2)\n) {\n  visibility: hidden !important;\n}\n\n/* \"Discover more\" (and everything after it) under a post's replies. */\nhtml[otaat-hide-x-discover] [otaat-discover] {\n  visibility: hidden !important;\n}\n\n/*\n * App-only styles, added after the extension's hide.css. (The featured card on Home, the Shorts-carousel\n * fix and hiding \"Open App\" are in the extension's hide.css since 1.1.4; fullscreen \"more videos\" since 1.1.8.)\n */\n\n/* Watch pages: the video's description fills the space the hidden recommendations leave. */\n.otaat-description {\n  margin: 8px 16px 16px;\n  padding: 12px;\n  border-radius: 12px;\n  font: 14px/20px Roboto, Arial, sans-serif;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n.otaat-description h3 {\n  margin: 0 0 6px;\n  font-size: 16px;\n  font-weight: 500;\n}\n.otaat-description a {\n  color: inherit;\n  text-decoration: underline;\n}\n\n/* Picture-in-picture (js/media.js sets otaat-pip): only the video, filling the small window.\n   The phone turned sideways on a video (otaat-full) uses the same layout, with YouTube's controls kept. */\nhtml[otaat-pip] body,\nhtml[otaat-full] body {\n  overflow: hidden !important;\n}\nhtml[otaat-pip] ytm-mobile-topbar-renderer,\nhtml[otaat-pip] header,\nhtml[otaat-pip] ytm-pivot-bar-renderer,\nhtml[otaat-full] ytm-mobile-topbar-renderer,\nhtml[otaat-full] header,\nhtml[otaat-full] ytm-pivot-bar-renderer {\n  display: none !important;\n}\nhtml[otaat-pip] #player-container-id,\nhtml[otaat-pip] .player-container,\nhtml[otaat-full] #player-container-id,\nhtml[otaat-full] .player-container {\n  position: fixed !important;\n  inset: 0 !important;\n  width: 100vw !important;\n  height: 100vh !important;\n  max-height: none !important;\n  margin: 0 !important;\n  padding: 0 !important;\n  transform: none !important;\n  z-index: 2147483647 !important;\n  background: #000 !important;\n}\nhtml[otaat-pip] #player-container-id #movie_player,\nhtml[otaat-pip] .player-container #movie_player,\nhtml[otaat-full] #player-container-id #movie_player,\nhtml[otaat-full] .player-container #movie_player {\n  width: 100% !important;\n  height: 100% !important;\n}\n/* The video's own box has no height of its own in this layout: without this the picture is 0 px tall. */\nhtml[otaat-pip] #movie_player .html5-video-container,\nhtml[otaat-full] #movie_player .html5-video-container {\n  position: absolute !important;\n  inset: 0 !important;\n  width: 100% !important;\n  height: 100% !important;\n}\nhtml[otaat-pip] #movie_player video,\nhtml[otaat-full] #movie_player video {\n  width: 100% !important;\n  height: 100% !important;\n  left: 0 !important;\n  top: 0 !important;\n  object-fit: contain !important;\n}\n/* The player's own controls are too small to use in the little window; its buttons do play/pause. */\nhtml[otaat-pip] .player-controls-content,\nhtml[otaat-pip] .ytp-unmute,\nhtml[otaat-pip] .ytm-autonav-bar {\n  display: none !important;\n}\n";
+  const HIDE_CSS = "/*\n * One Thing At A Time — hiding rules.\n * Every rule is gated by attributes the content script sets on <html>, so nothing changes\n * on pages (or settings) where the extension is not active.\n *   otaat-q          feed is shown one item at a time      otaat-mode   collapse | spotlight\n *   otaat-loadmore   briefly reveal the feed's loader      otaat-hide-* individual hide switches\n */\n\n/* ===================================================================== generic feed */\n\nhtml[otaat-q][otaat-mode=\"collapse\"] [otaat-item]:not([otaat-current]) {\n  display: none !important;\n}\nhtml[otaat-q][otaat-mode=\"spotlight\"] [otaat-item]:not([otaat-current]) {\n  visibility: hidden !important;\n}\n\n/*\n * A feed you just left (e.g. by opening an item) can stay on screen for a moment while the site builds the\n * next page. Its container is marked otaat-retired until it is gone, and stays one-at-a-time on its own,\n * so the rest of the feed never flashes into view. These mirror the rules for live feeds below, but apply\n * only inside that container (plus html[otaat-retiring] for the few feed extras outside it).\n */\n[otaat-retired=\"collapse\"] [otaat-item]:not([otaat-current]) {\n  display: none !important;\n}\n[otaat-retired=\"spotlight\"] [otaat-item]:not([otaat-current]),\n[otaat-retired=\"spotlight\"] > :not([otaat-current]) {\n  visibility: hidden !important;\n}\nytd-rich-grid-renderer[otaat-retired] > #contents > :not([otaat-current]):not([otaat-has-current]),\nytm-rich-grid-renderer[otaat-retired] .rich-grid-renderer-contents > :not([otaat-current]):not([otaat-has-current]),\n:is(ytd-rich-grid-renderer, ytm-rich-grid-renderer)[otaat-retired] :is(ytd-rich-item-renderer, ytm-rich-item-renderer):not([otaat-current]),\nytd-rich-grid-renderer[otaat-retired] ytd-rich-shelf-renderer[otaat-has-current] :is(#show-more-button, #dismissible-button, .button-container),\nshreddit-feed[otaat-retired] > :not([otaat-current]):not([otaat-has-current]),\nhtml[otaat-retiring][otaat-site=\"reddit\"] community-highlight-carousel,\nhtml[otaat-retiring][otaat-site=\"x\"] [data-testid=\"pillLabel\"] {\n  display: none !important;\n}\nytd-rich-grid-renderer[otaat-retired] {\n  --ytd-rich-grid-items-per-row: 1 !important;\n  --ytd-rich-grid-slim-items-per-row: 1 !important;\n  --ytd-rich-grid-posts-per-row: 1 !important;\n}\nytd-rich-grid-renderer[otaat-retired] ytd-rich-item-renderer[otaat-current] {\n  width: var(--otaat-card) !important;\n  max-width: none !important;\n  margin-left: auto !important;\n  margin-right: auto !important;\n}\nytd-rich-grid-renderer[otaat-retired] ytd-rich-item-renderer[otaat-current]:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2) {\n  width: var(--otaat-short-card) !important;\n}\n\n/* ===================================================================== YouTube */\n\n/*\n * The one item on show is sized to the window, so it fills the space the rest of the feed used to take:\n * as wide as fits with its title and the bar still on screen (a Short: as tall as fits).\n */\nhtml[otaat-site=\"youtube\"] {\n  --otaat-card: min(1280px, calc(100% - 32px), max(400px, calc((100vh - 300px) * 16 / 9)));\n  --otaat-short-card: min(360px, calc(100% - 32px), max(240px, calc((100vh - 300px) * 9 / 16)));\n}\n\n/*\n * Watch page with the recommendations hidden: their column goes too (unless it holds a playlist, live chat\n * or an open panel such as the transcript), and the video is centred, sized so its title stays on screen.\n * A sponsored panel does not count as an open panel: YouTube opens one there on some page loads, and before 1.1.9\n * that kept the column, and the ad, on screen (seen live 25 Dec 2026).\n */\nhtml[otaat-hide-yt-related] ytd-watch-flexy:not([theater]):not([fullscreen]):not(:has(#secondary :is(ytd-playlist-panel-renderer:not([hidden]), ytd-live-chat-frame, ytd-engagement-panel-section-list-renderer[visibility=\"ENGAGEMENT_PANEL_VISIBILITY_EXPANDED\"]:not([target-id=\"engagement-panel-ads\"]), ytd-donation-shelf-renderer:not([hidden])))) #secondary {\n  display: none !important;\n}\nhtml[otaat-hide-yt-related] ytd-watch-flexy:not([theater]):not([fullscreen]):not(:has(#secondary :is(ytd-playlist-panel-renderer:not([hidden]), ytd-live-chat-frame, ytd-engagement-panel-section-list-renderer[visibility=\"ENGAGEMENT_PANEL_VISIBILITY_EXPANDED\"]:not([target-id=\"engagement-panel-ads\"]), ytd-donation-shelf-renderer:not([hidden])))) #primary {\n  box-sizing: border-box !important;\n  width: 100% !important;\n  max-width: min(1280px, calc((100vh - 246px) * 16 / 9 + 48px)) !important;\n  margin-left: auto !important;\n  margin-right: auto !important;\n  padding-left: 24px !important;\n  padding-right: 24px !important;\n}\n\n/* Feed grid: only the current item (and the shelf that contains it) stays. */\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-grid-renderer > #contents > :not([otaat-current]):not([otaat-has-current]):not(ytd-continuation-item-renderer),\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-grid-renderer ytd-rich-item-renderer:not([otaat-current]) {\n  display: none !important;\n}\n/* The grid's \"load more\" trigger stays hidden, or YouTube would load the whole feed forever. */\nhtml[otaat-q][otaat-site=\"youtube\"]:not([otaat-loadmore]) ytd-rich-grid-renderer ytd-continuation-item-renderer {\n  display: none !important;\n}\n/* (YouTube caps the grid at one column's width; the one item may be wider than a grid column) */\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-grid-renderer > #contents,\nytd-rich-grid-renderer[otaat-retired] > #contents {\n  max-width: none !important;\n}\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-grid-renderer {\n  --ytd-rich-grid-items-per-row: 1 !important;\n  --ytd-rich-grid-slim-items-per-row: 1 !important;\n  --ytd-rich-grid-posts-per-row: 1 !important;\n}\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-item-renderer[otaat-current] {\n  width: var(--otaat-card) !important;\n  max-width: none !important;\n  margin-left: auto !important;\n  margin-right: auto !important;\n}\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-item-renderer[otaat-current]:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2) {\n  width: var(--otaat-short-card) !important;\n}\n/* Room below the one item as tall as the bar (--otaat-clear), so it can always be scrolled clear of it. */\nhtml[otaat-q][otaat-mode=\"collapse\"] :is(ytd-rich-grid-renderer, ytm-rich-grid-renderer, shreddit-feed),\n:is(ytd-rich-grid-renderer, ytm-rich-grid-renderer, shreddit-feed)[otaat-retired] {\n  padding-bottom: var(--otaat-clear, 0px) !important;\n}\n/* The one item sits in the middle of the free space (--otaat-stage, set only where the feed starts high up). */\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-grid-renderer > #contents,\nytd-rich-grid-renderer[otaat-retired] > #contents {\n  min-height: var(--otaat-stage, 0px) !important;\n  align-content: center !important;\n}\n/* Shelf chrome (titles stay, \"show more\" / dismiss controls go). */\nhtml[otaat-q][otaat-site=\"youtube\"] ytd-rich-shelf-renderer[otaat-has-current] :is(#show-more-button, #dismissible-button, .button-container) {\n  display: none !important;\n}\n\n/* m.youtube.com (Firefox for Android): the same one-item grid, with ytm-* elements. Already one column. */\nhtml[otaat-q][otaat-site=\"youtube\"] ytm-rich-grid-renderer .rich-grid-renderer-contents > :not([otaat-current]):not([otaat-has-current]):not(ytm-continuation-item-renderer),\nhtml[otaat-q][otaat-site=\"youtube\"] ytm-rich-grid-renderer ytm-rich-item-renderer:not([otaat-current]) {\n  display: none !important;\n}\nhtml[otaat-q][otaat-site=\"youtube\"] ytm-rich-grid-renderer .rich-grid-renderer-contents,\nytm-rich-grid-renderer[otaat-retired] .rich-grid-renderer-contents {\n  min-height: var(--otaat-stage, 0px) !important;\n  display: flex !important;\n  flex-direction: column !important;\n  justify-content: center !important;\n}\n/* Channel pages list videos as small rows: the one on show becomes a full-width card, picture on top. */\nhtml[otaat-q][otaat-site=\"youtube\"] ytm-rich-item-renderer[otaat-current],\nytm-rich-grid-renderer[otaat-retired] ytm-rich-item-renderer[otaat-current] {\n  display: block !important;\n  width: 100% !important;\n}\n:is(html[otaat-q][otaat-site=\"youtube\"], ytm-rich-grid-renderer[otaat-retired]) ytm-rich-item-renderer[otaat-current] .YtmCompactMediaItemHost {\n  flex-direction: column !important;\n  align-items: stretch !important;\n  gap: 10px !important;\n}\n:is(html[otaat-q][otaat-site=\"youtube\"], ytm-rich-grid-renderer[otaat-retired]) ytm-rich-item-renderer[otaat-current] .YtmCompactMediaItemImage {\n  width: 100% !important;\n  max-width: none !important;\n}\n:is(html[otaat-q][otaat-site=\"youtube\"], ytm-rich-grid-renderer[otaat-retired]) ytm-rich-item-renderer[otaat-current] .YtmCompactMediaItemImage ytm-compact-thumbnail {\n  width: 100% !important;\n  height: auto !important;\n  aspect-ratio: 16 / 9 !important;\n}\n:is(html[otaat-q][otaat-site=\"youtube\"], ytm-rich-grid-renderer[otaat-retired]) ytm-rich-item-renderer[otaat-current] .YtmCompactMediaItemMetadata {\n  width: 100% !important;\n  box-sizing: border-box !important;\n}\nhtml[otaat-q][otaat-site=\"youtube\"]:not([otaat-loadmore]) ytm-rich-grid-renderer ytm-continuation-item-renderer {\n  display: none !important;\n}\n/*\n * Home and Subscriptions on the phone site: the one video as a featured card, inset with rounded corners and\n * larger text, so it holds the screen. (Also while the feed is retired, so it doesn't snap back meanwhile.)\n */\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) ytm-rich-item-renderer[otaat-current] {\n  padding: 0 12px !important;\n  box-sizing: border-box !important;\n}\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) ytm-rich-item-renderer[otaat-current] :is(yt-thumbnail-view-model, .media-item-thumbnail-container, ytm-thumbnail-cover) {\n  border-radius: 12px !important;\n  overflow: hidden !important;\n}\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) ytm-rich-item-renderer[otaat-current] :is(h3, h3 *) {\n  font-size: 20px !important;\n  line-height: 26px !important;\n}\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) ytm-rich-item-renderer[otaat-current] :is(yt-content-metadata-view-model, ytm-badge-and-byline-renderer) :is(span, div) {\n  font-size: 14px !important;\n  line-height: 20px !important;\n}\n/* Titles: room for three lines at the larger size (YouTube caps them at two lines of its own size). */\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) ytm-rich-item-renderer[otaat-current] h3 * {\n  max-height: none !important;\n  -webkit-line-clamp: 3 !important;\n}\n/* A video from a shelf (\"Breaking news\", …) gets the full width too, not its narrow place in the row\n   (YouTube puts an inline width on shelf items, hence !important). */\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) .rich-shelf-content[otaat-has-current] {\n  overflow: visible !important;\n  justify-content: center !important;\n}\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) .rich-shelf-content > ytm-rich-item-renderer[otaat-current] {\n  width: 100% !important;\n  max-width: none !important;\n  flex: 1 1 100% !important;\n  margin: 0 !important;\n}\n/* Shorts are tall: centred, at a width that still fits the screen. */\n:is(html:is([otaat-q=\"home\"], [otaat-q=\"subscriptions\"]), [otaat-retired]:is([otaat-from=\"home\"], [otaat-from=\"subscriptions\"])) ytm-rich-item-renderer[otaat-current]:has(ytm-shorts-lockup-view-model, ytm-shorts-lockup-view-model-v2, ytm-reel-item-renderer) {\n  width: min(62vw, 300px) !important;\n  flex: 0 0 auto !important;\n  margin: 0 auto !important;\n}\n\n/* Shorts player: only the active Short is visible (a smooth scroll after Next would show a strip of the next). */\nhtml[otaat-surface=\"shorts\"][otaat-mode=\"native\"] shorts-carousel:has(.ytShortsCarouselCarouselItem[aria-hidden=\"false\"]) .ytShortsCarouselCarouselItem[aria-hidden=\"true\"] {\n  visibility: hidden !important;\n}\n\n/* The phone site's \"Open App\" header button (a link into the YouTube app). */\nhtml[otaat-site=\"youtube\"] :is(.mobile-topbar-header-sign-in-button:has(a[href^=\"intent:\"]), ytm-button-renderer:has(> a[href^=\"intent:\"])) {\n  display: none !important;\n}\n\nhtml[otaat-hide-yt-related] :is(ytm-watch, ytm-single-column-watch-next-results-renderer) .related-items-container {\n  display: none !important;\n}\nhtml[otaat-hide-yt-search] ytm-search :is(ytm-reel-shelf-renderer, grid-shelf-view-model, ytm-shelf-renderer, ytm-horizontal-card-list-renderer) {\n  display: none !important;\n}\nhtml[otaat-hide-ads][otaat-site=\"youtube\"] :is(\n  ytm-ad-slot-renderer,\n  ytm-promoted-sparkles-web-renderer,\n  ytm-promoted-video-renderer,\n  ytm-companion-slot,\n  ytm-rich-item-renderer:has(ytm-ad-slot-renderer, ad-slot-renderer)\n) {\n  display: none !important;\n}\n\n/* Watch page: recommended videos (side column and below the video). */\nhtml[otaat-hide-yt-related] :is(ytd-watch-next-secondary-results-renderer, ytd-watch-flexy #related) {\n  display: none !important;\n}\n\n/*\n * End-of-video wall, fullscreen \"more videos\" grid (and its button), autoplay countdown, suggestion cards.\n * Never the player itself: YouTube also puts some of these names on the player as state classes (in\n * fullscreen it adds ytp-fullscreen-grid-peeking to it). Before 1.1.7 that made this rule set the player to\n * display:none; tested by adding the class by hand. The fullscreen blur users saw was not reproduced, so what\n * was left on screen is not known.\n */\nhtml[otaat-hide-yt-endscreen] :is(\n  .ytp-endscreen-content,\n  .ytp-fullscreen-grid,\n  .ytp-fullscreen-grid-hover-overlay,\n  .ytp-fullscreen-grid-expand-button,\n  .ytp-more-videos-button,\n  .ytp-autonav-endscreen-countdown-overlay,\n  .ytp-autonav-endscreen-upnext-container,\n  .ytp-ce-video,\n  .ytp-ce-playlist,\n  .ytp-pause-overlay,\n  .ytp-suggestion-set,\n  .videowall-endscreen\n):not(.html5-video-player, #movie_player) {\n  display: none !important;\n}\n/* The phone site's fullscreen \"More videos\" button and the row of recommendations it opens, and the dimming\n   behind that row (youtube.js also closes the row at once, so the player leaves its \"expanded\" state). */\nhtml[otaat-hide-yt-endscreen] :is(ytm-fullscreen-related-videos-entry-point-view-model, .fullscreen-watch-next-entrypoint-wrapper, .ytFullscreenVideoRecommendationsHost) {\n  display: none !important;\n}\nhtml[otaat-hide-yt-endscreen] .player-controls-background.fullscreen-recs-expanded {\n  background: transparent !important;\n}\n\n/* Search results: recommendation shelves YouTube injects between results (Shorts, \"For you\", \"People also watched\"). */\nhtml[otaat-hide-yt-search] ytd-search :is(grid-shelf-view-model, ytd-shelf-renderer, ytd-reel-shelf-renderer, ytd-horizontal-card-list-renderer) {\n  display: none !important;\n}\n\nhtml[otaat-hide-ads][otaat-site=\"youtube\"] :is(\n  ytd-search-pyv-renderer,\n  ytd-ad-slot-renderer,\n  ytd-in-feed-ad-layout-renderer,\n  ytd-banner-promo-renderer,\n  ytd-statement-banner-renderer,\n  ytd-promoted-sparkles-web-renderer,\n  ytd-display-ad-renderer,\n  #masthead-ad,\n  #player-ads,\n  ytd-engagement-panel-section-list-renderer[target-id=\"engagement-panel-ads\"],\n  ytd-rich-item-renderer:has(ytd-ad-slot-renderer),\n  ytd-rich-section-renderer:has(ytd-statement-banner-renderer, ytd-banner-promo-renderer)\n) {\n  display: none !important;\n}\n\n/* ===================================================================== Reddit */\n\nhtml[otaat-q][otaat-site=\"reddit\"] shreddit-feed > :not([otaat-current]):not([otaat-has-current]):not(faceplate-partial[slot=\"load-after\"]),\nhtml[otaat-q][otaat-site=\"reddit\"] shreddit-feed :is(hr, shreddit-ad-post),\nhtml[otaat-q][otaat-site=\"reddit\"] community-highlight-carousel {\n  display: none !important;\n}\nhtml[otaat-q][otaat-site=\"reddit\"]:not([otaat-loadmore]) shreddit-feed faceplate-partial[slot=\"load-after\"] {\n  display: none !important;\n}\nhtml[otaat-q][otaat-site=\"reddit\"][otaat-loadmore] shreddit-feed:not([otaat-retired]) faceplate-partial[slot=\"load-after\"] {\n  display: block !important;\n}\n\n/* The one post sits in the middle of the free space (--otaat-stage, set only where the feed starts high up). */\nhtml[otaat-q][otaat-site=\"reddit\"] shreddit-feed,\nshreddit-feed[otaat-retired] {\n  min-height: var(--otaat-stage, 0px) !important;\n  justify-content: center !important;\n}\n\n/* Posts under the comments and beside a post. */\nhtml[otaat-hide-reddit-related] :is(#mosaic-pdp-feed, pdp-right-rail, reddit-pdp-right-rail-post, shreddit-related-posts) {\n  display: none !important;\n}\n\n/* Sidebar post lists everywhere; the whole sidebar on Home / Popular / All (it is only lists there). */\nhtml[otaat-hide-reddit-sidebar] :is(recent-posts, reddit-recent-pages),\nhtml[otaat-hide-reddit-sidebar] #right-sidebar-container :is(ul, ol):has(a[href*=\"/comments/\"]),\nhtml[otaat-hide-reddit-sidebar]:is([otaat-surface=\"home\"], [otaat-surface=\"popular\"], [otaat-surface=\"all\"]) #right-sidebar-container {\n  display: none !important;\n}\n/* ...and its column goes with it: the feed is centred instead of leaving an empty column on the right. */\nhtml[otaat-hide-reddit-sidebar]:is([otaat-surface=\"home\"], [otaat-surface=\"popular\"], [otaat-surface=\"all\"]) .main-container:has(> #right-sidebar-container) {\n  grid-template-columns: minmax(0, 760px) !important;\n  justify-content: center !important;\n}\n\nhtml[otaat-hide-ads][otaat-site=\"reddit\"] :is(\n  shreddit-ad-post,\n  shreddit-sidebar-ad,\n  shreddit-comments-page-ad,\n  shreddit-comment-tree-ads,\n  shreddit-post[promoted]\n) {\n  display: none !important;\n}\n\n/* old.reddit.com: the listing's own \"next ›\" goes (more posts are added to this page instead), and so does\n   the \"trending\" box above the listing. */\nhtml[otaat-q][otaat-site=\"reddit\"] #siteTable > .nav-buttons,\nhtml[otaat-q][otaat-site=\"reddit\"] :is(#siteTable_organic, .trending-subreddits) {\n  display: none !important;\n}\n/* Its sidebar boxes that list posts (\"recently viewed links\" and the like). */\nhtml[otaat-hide-reddit-sidebar] .side .sidecontentbox:has(a[href*=\"/comments/\"]) {\n  display: none !important;\n}\nhtml[otaat-hide-ads][otaat-site=\"reddit\"] :is(#siteTable > .thing.promoted, #siteTable > .thing.promotedlink, #ad_main, .side .ad-container, .side .sponsorshipbox) {\n  display: none !important;\n}\n\n/* ===================================================================== X / Twitter */\n\n/* Timeline posts other than the current one: invisible but still laid out (the list is virtualized). */\nhtml[otaat-q][otaat-site=\"x\"] [data-testid=\"primaryColumn\"] [data-testid=\"cellInnerDiv\"]:not([otaat-current]),\nhtml[otaat-q][otaat-site=\"x\"] main [id^=\"urt:\"] > ul > li:not([otaat-current]) {\n  visibility: hidden !important;\n}\n/* \"Show N posts\" pills would only insert more posts above. */\nhtml[otaat-q][otaat-site=\"x\"] [data-testid=\"pillLabel\"] {\n  display: none !important;\n}\n\n/* Trending / who to follow sidebar. The search box stays usable. */\nhtml[otaat-hide-x-sidebar] [data-testid=\"sidebarColumn\"],\nhtml[otaat-hide-x-sidebar] main ~ aside {\n  visibility: hidden !important;\n}\nhtml[otaat-hide-x-sidebar] [data-testid=\"sidebarColumn\"] :is(form[role=\"search\"], [role=\"listbox\"], [data-testid^=\"typeahead\"]),\nhtml[otaat-hide-x-sidebar] main ~ aside :is(form, [role=\"search\"], [role=\"combobox\"], [role=\"listbox\"]) {\n  visibility: visible !important;\n}\n\n/* \"Who to follow\" blocks inside profile timelines (invisible, not removed: the list is virtualized). */\nhtml[otaat-hide-x-sidebar][otaat-surface=\"profile\"] [data-testid=\"primaryColumn\"] [data-testid=\"cellInnerDiv\"]:is(\n  :has([data-testid=\"UserCell\"]),\n  :has(a[href^=\"/i/connect_people\"]),\n  :has(> div > div > h2)\n) {\n  visibility: hidden !important;\n}\n\n/* \"Discover more\" (and everything after it) under a post's replies. */\nhtml[otaat-hide-x-discover] [otaat-discover] {\n  visibility: hidden !important;\n}\n\n/*\n * App-only styles, added after the extension's hide.css. (The featured card on Home, the Shorts-carousel\n * fix and hiding \"Open App\" are in the extension's hide.css since 1.1.4; fullscreen \"more videos\" since 1.1.8.)\n */\n\n/* Watch pages: the video's description fills the space the hidden recommendations leave. */\n.otaat-description {\n  margin: 8px 16px 16px;\n  padding: 12px;\n  border-radius: 12px;\n  font: 14px/20px Roboto, Arial, sans-serif;\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n}\n.otaat-description h3 {\n  margin: 0 0 6px;\n  font-size: 16px;\n  font-weight: 500;\n}\n.otaat-description a {\n  color: inherit;\n  text-decoration: underline;\n}\n\n/* Picture-in-picture (js/media.js sets otaat-pip): only the video, filling the small window.\n   The phone turned sideways on a video (otaat-full) uses the same layout, with YouTube's controls kept. */\nhtml[otaat-pip] body,\nhtml[otaat-full] body {\n  overflow: hidden !important;\n}\nhtml[otaat-pip] ytm-mobile-topbar-renderer,\nhtml[otaat-pip] header,\nhtml[otaat-pip] ytm-pivot-bar-renderer,\nhtml[otaat-full] ytm-mobile-topbar-renderer,\nhtml[otaat-full] header,\nhtml[otaat-full] ytm-pivot-bar-renderer {\n  display: none !important;\n}\nhtml[otaat-pip] #player-container-id,\nhtml[otaat-pip] .player-container,\nhtml[otaat-full] #player-container-id,\nhtml[otaat-full] .player-container {\n  position: fixed !important;\n  inset: 0 !important;\n  width: 100vw !important;\n  height: 100vh !important;\n  max-height: none !important;\n  margin: 0 !important;\n  padding: 0 !important;\n  transform: none !important;\n  z-index: 2147483647 !important;\n  background: #000 !important;\n}\nhtml[otaat-pip] #player-container-id #movie_player,\nhtml[otaat-pip] .player-container #movie_player,\nhtml[otaat-full] #player-container-id #movie_player,\nhtml[otaat-full] .player-container #movie_player {\n  width: 100% !important;\n  height: 100% !important;\n}\n/* The video's own box has no height of its own in this layout: without this the picture is 0 px tall. */\nhtml[otaat-pip] #movie_player .html5-video-container,\nhtml[otaat-full] #movie_player .html5-video-container {\n  position: absolute !important;\n  inset: 0 !important;\n  width: 100% !important;\n  height: 100% !important;\n}\nhtml[otaat-pip] #movie_player video,\nhtml[otaat-full] #movie_player video {\n  width: 100% !important;\n  height: 100% !important;\n  left: 0 !important;\n  top: 0 !important;\n  object-fit: contain !important;\n}\n/* The player's own controls are too small to use in the little window; its buttons do play/pause. */\nhtml[otaat-pip] .player-controls-content,\nhtml[otaat-pip] .ytp-unmute,\nhtml[otaat-pip] .ytm-autonav-bar {\n  display: none !important;\n}\n";
 
   function boot() {
     // The hiding rules, in place before the page draws anything. Put back if the page ever removes them.
@@ -695,6 +695,7 @@ const browser = (() => {
   const U = O.util;
   const YT = 'https://www.youtube.com';
   const WATCH_LATER_URL = `${YT}/playlist?list=WL`;
+  const WATCH_LATER_KEPT = 'Watch later on YouTube';
 
   // ---------------------------------------------------------------- page-world bridge (see yt-main.js)
 
@@ -1015,9 +1016,11 @@ const browser = (() => {
   const NEXT_TRIES = 3;
   const NEXT_RECHECK_MS = 1500;
   let nextChain = 0; // a newer Next press replaces an older one's follow-up
-  function pressShortsNext() {
+  /** Press the Shorts player's own Next (down) or Previous (up) button. */
+  function pressShortsNav(down) {
+    const box = down ? '#navigation-button-down' : '#navigation-button-up';
     // In priority order (a comma list would return the outer wrapper first, which ignores clicks).
-    for (const sel of ['#navigation-button-down button', '#navigation-button-down [role="button"]']) {
+    for (const sel of [`${box} button`, `${box} [role="button"]`]) {
       const btn = document.querySelector(sel);
       if (btn && !btn.disabled) {
         btn.click();
@@ -1026,12 +1029,36 @@ const browser = (() => {
     }
     // m.youtube.com: the carousel's (visually hidden) accessibility buttons — Previous, then Next.
     const a11y = document.querySelectorAll('shorts-carousel [class*="A11yNav"] button, shorts-carousel .hidden-a11y-nav button');
-    const next = a11y.length >= 2 ? a11y[a11y.length - 1] : null;
-    if (next && !next.disabled) {
-      next.click();
+    const btn = a11y.length >= 2 ? a11y[down ? a11y.length - 1 : 0] : null;
+    if (btn && !btn.disabled) {
+      btn.click();
       return true;
     }
     return false;
+  }
+  const pressShortsNext = () => pressShortsNav(true);
+
+  /**
+   * Press, and if the address hasn't changed after NEXT_RECHECK_MS, press again (NEXT_TRIES presses in all),
+   * then say so. YouTube can ignore a press while the Short is still setting up; the wait is long enough that
+   * a slow but working press is never doubled.
+   */
+  function pressUntilMoved(press, failMessage) {
+    const from = location.href;
+    if (!press()) return false;
+    const chain = ++nextChain;
+    let presses = 1;
+    const check = () => {
+      if (chain !== nextChain || location.href !== from) return;
+      if (presses >= NEXT_TRIES || !press()) {
+        O.ui.toast(failMessage, 'warn');
+        return;
+      }
+      presses++;
+      setTimeout(check, NEXT_RECHECK_MS);
+    };
+    setTimeout(check, NEXT_RECHECK_MS);
+    return true;
   }
 
   O.adapters.youtube = {
@@ -1098,6 +1125,7 @@ const browser = (() => {
       return this.hasQueue && this.isVideo(info);
     },
 
+    // keptBy: where YouTube itself now holds the video; Undo takes back only the extension's own sorting.
     async later(el, info) {
       if (!this.isVideo(info)) {
         return { local: true, message: 'Saved to your Later list (only videos can go into Watch Later)' };
@@ -1106,7 +1134,7 @@ const browser = (() => {
       if (r.ok && r.via === 'api') {
         // Phone site: YouTube's API gives a definite answer within a moment, so log what really happened.
         const c = await call('confirmWatchLater', {}, 8000);
-        if (c.ok && c.verified) return { local: false, kind: 'ok', message: 'Saved to Watch later', note: 'watch later' };
+        if (c.ok && c.verified) return { local: false, kind: 'ok', message: 'Saved to Watch later', note: 'watch later', keptBy: WATCH_LATER_KEPT };
         return {
           local: true,
           kind: 'warn',
@@ -1114,6 +1142,7 @@ const browser = (() => {
             ? "YouTube didn't accept it for Watch later — saved to your Later list instead"
             : 'No answer from YouTube — saved to your Later list (it may also be in Watch later)',
           note: c.ok ? 'watch later refused: extension Later list' : 'watch later unconfirmed: extension Later list',
+          keptBy: c.ok ? '' : WATCH_LATER_KEPT,
         };
       }
       if (r.ok) {
@@ -1124,6 +1153,7 @@ const browser = (() => {
           kind: 'ok',
           message: 'Saving to Watch later…',
           note: 'watch later',
+          keptBy: WATCH_LATER_KEPT,
           confirm: async () => {
             const c = await call('confirmWatchLater', {}, 5000);
             return !!(c.ok && c.verified);
@@ -1151,7 +1181,7 @@ const browser = (() => {
     async queue(el, info) {
       if (!this.canQueue(info)) return { ok: false, message: this.hasQueue ? 'Only videos can be queued' : "YouTube's phone site has no play queue" };
       const r = await call('queue', { videoId: info.videoId });
-      if (r.ok) return { ok: true, message: 'Added to the queue' };
+      if (r.ok) return { ok: true, message: 'Added to the queue', keptBy: "YouTube's play queue" };
       return { ok: false, message: `Could not add to the queue (${r.error || 'unknown'})` };
     },
 
@@ -1194,27 +1224,20 @@ const browser = (() => {
       };
     },
 
-    /**
-     * Press the Shorts player's own Next button. YouTube can ignore a press while the Short is still
-     * setting up, so if the address hasn't changed after NEXT_RECHECK_MS, press again (NEXT_TRIES presses
-     * in all), then say so. The wait is long enough that a slow but working press is never doubled.
-     */
+    /** Press the Shorts player's own Next button (again if YouTube ignores it, see pressUntilMoved). */
     nativeNext() {
-      const from = location.href;
-      if (!pressShortsNext()) return false;
-      const chain = ++nextChain;
-      let presses = 1;
-      const check = () => {
-        if (chain !== nextChain || location.href !== from) return;
-        if (presses >= NEXT_TRIES || !pressShortsNext()) {
-          O.ui.toast("YouTube didn't move to the next Short; scroll to continue.", 'warn');
-          return;
-        }
-        presses++;
-        setTimeout(check, NEXT_RECHECK_MS);
-      };
-      setTimeout(check, NEXT_RECHECK_MS);
-      return true;
+      return pressUntilMoved(pressShortsNext, "YouTube didn't move to the next Short; scroll to continue.");
+    },
+
+    /** The Short on screen, from the address (known before its title loads). */
+    nativeKey() {
+      const m = location.pathname.match(/^\/shorts\/([\w-]+)/);
+      return m ? `youtube:${m[1]}` : '';
+    },
+
+    /** Undo after Next: back to the Short before this one, with the player's own Previous button. */
+    nativePrev() {
+      return pressUntilMoved(() => pressShortsNav(false), "YouTube didn't go back; scroll up to see it again.");
     },
 
     onPage(surf, settings) {
@@ -1242,7 +1265,9 @@ const browser = (() => {
   yt.queue = async function queue(el, info) {
     if (!this.isVideo(info)) return { ok: false, message: 'Only videos can be queued' };
     const r = await O.send('queue.add', { item: info });
-    if (r && r.ok) return { ok: true, message: `Added to Up next (${r.size} waiting)` };
+    // keptBy (extension 1.2.0): what Undo leaves alone. Undo takes a video it put on Up next off again (the
+    // app's Store.undo), so only one that was waiting there already is "still in Up next" afterwards.
+    if (r && r.ok) return { ok: true, message: `Added to Up next (${r.size} waiting)`, keptBy: r.added === false ? 'Up next' : '' };
     return { ok: false, message: 'Could not add it to Up next' };
   };
 
@@ -1619,7 +1644,10 @@ const browser = (() => {
     emptyBatches: 0,
     busy: false,
     counts: null,
+    undo: [], // this page's Next / Later / Queue presses, newest last: { id, gen, info, el, action, native, keptBy }
   };
+  const UNDO_MAX = 50;
+  const BUTTON_NAMES = { skipped: 'Next', deferred: 'Later', queued: 'Queue' };
 
   const infoCache = new WeakMap(); // el -> { sig, info }
 
@@ -2334,6 +2362,7 @@ const browser = (() => {
   async function act(name) {
     if (name === 'logs') return O.send('openPage', { page: 'logs' });
     if (name === 'later-list') return O.send('openPage', { page: 'later' });
+    if (name === 'undo') return undo();
     if (!['next', 'later', 'queue'].includes(name)) return;
     if (!state.quantize) {
       O.ui.toast('One Thing At A Time: this page is not a feed it manages.', 'warn');
@@ -2359,6 +2388,7 @@ const browser = (() => {
       const entry = { item: info, surface: state.surface.name, pageUrl: location.href, ts: Date.now() };
       let toast = null;
       let confirmLater = null;
+      let keptBy = '';
       if (name === 'next') {
         entry.action = 'skipped';
       } else if (name === 'later') {
@@ -2368,6 +2398,7 @@ const browser = (() => {
         if (r.note) entry.note = r.note;
         toast = [r.message || 'Saved for later', r.kind || 'ok'];
         if (r.confirm) confirmLater = r;
+        keptBy = r.keptBy || '';
       } else {
         entry.action = 'queued';
         const r = await adapter.queue(el, info);
@@ -2376,6 +2407,7 @@ const browser = (() => {
           return;
         }
         toast = [r.message || 'Added to the queue', 'ok'];
+        keptBy = r.keptBy || '';
       }
 
       const res = await O.send('log', { entries: [entry] });
@@ -2385,11 +2417,27 @@ const browser = (() => {
       }
       setCounts(res.counts);
       if (toast) O.ui.toast(toast[0], toast[1]);
+      const record = {
+        id: res.ids && res.ids[0],
+        gen,
+        info,
+        el,
+        action: entry.action,
+        native,
+        surfaceName: state.surface.name,
+        keptBy, // where the site itself now holds it (Watch later, X bookmarks, the play queue): Undo leaves that alone
+      };
+      if (record.id && gen === state.gen) {
+        state.undo.push(record);
+        if (state.undo.length > UNDO_MAX) state.undo.shift();
+      }
       if (confirmLater) {
         // Logged already; now see whether the site confirms its own later queue.
         confirmLater
           .confirm()
           .then((ok) => {
+            if (!ok) record.keptBy = ''; // the site didn't confirm it holds the item, so Undo mustn't say it does
+            if (record.undone) return; // taken back meanwhile: its news would only confuse
             if (ok) O.send('later.nativeConfirmed', { key: info.key });
             O.ui.toast(ok ? confirmLater.confirmedMessage : confirmLater.unconfirmedMessage, ok ? 'ok' : 'warn', 4000);
           })
@@ -2404,13 +2452,94 @@ const browser = (() => {
       if (!advance) return;
       if (native) {
         state.nativeInfo = null;
-        if (!adapter.nativeNext()) O.ui.toast('Could not find the next button; scroll to continue.', 'warn');
+        record.movedOn = true; // before the press: the player may change page (and run setup) inside it
+        if (!adapter.nativeNext()) {
+          record.movedOn = false;
+          O.ui.toast('Could not find the next button; scroll to continue.', 'warn');
+        }
       } else {
         clearCurrent();
       }
     } finally {
       state.busy = false;
       // Always rescan: if the page or settings changed meanwhile, the new page still needs its item.
+      if (state.surface.mode !== 'native') scan();
+      updateBar();
+    }
+  }
+
+  /** The press Undo would take back, if it was made on this page (in the Shorts player: on any Short since). */
+  function undoable() {
+    const last = state.undo[state.undo.length - 1];
+    if (!last) return null;
+    if (last.gen === state.gen) return last;
+    return last.native && state.quantize && state.surface.mode === 'native' && last.surfaceName === state.surface.name ? last : null;
+  }
+
+  /**
+   * Undo: take back the last Next / Later / Queue made on this page, newest first. The log keeps both
+   * entries (the original and an `undone` one); the item counts as unsorted again and comes back on screen.
+   * What the site itself now holds (Watch later, an X bookmark, the play queue) is left alone, and the
+   * toast says so.
+   */
+  async function undo() {
+    if (state.busy) return;
+    const last = undoable();
+    if (!last) {
+      O.ui.toast('Nothing to undo on this page.', 'warn');
+      return;
+    }
+    state.busy = true;
+    updateBar();
+    const gen = state.gen;
+    try {
+      const res = await O.send('undo', { id: last.id, surface: state.surface.name, pageUrl: location.href });
+      if (!res || res.error) {
+        O.ui.toast('Could not reach your log, so nothing was undone. Please try again.', 'err', 6000);
+        return;
+      }
+      // Done (or already undone elsewhere, e.g. in another tab): either way it is off the list.
+      const at = state.undo.indexOf(last);
+      if (at >= 0) state.undo.splice(at, 1);
+      last.undone = true;
+      setCounts(res.counts);
+      if (gen !== state.gen && !last.native) {
+        // The page changed while the log was being updated: nothing on this new page is that item's place.
+        state.sorted.delete(last.info.key);
+        O.ui.toast(`Undid ${BUTTON_NAMES[last.action]}.`, 'ok', 2800);
+        return;
+      }
+      const key = last.info.key;
+      state.sorted.delete(key);
+      if (last.el) last.el.removeAttribute('otaat-sorted');
+      if (state.keepKey === key) state.keepKey = null;
+      let message = `Undid ${BUTTON_NAMES[last.action]}.`;
+      if (last.keptBy) message += ` It is still in ${last.keptBy}.`;
+
+      if (last.native) {
+        const here = (state.nativeInfo && state.nativeInfo.key) || (adapter.nativeKey && adapter.nativeKey());
+        if (here === key) {
+          // Still on that Short (Queue without "moves on" stays put), so it is simply unsorted.
+          state.nativeSorted = false;
+        } else if (here && last.after === here && adapter.nativePrev && adapter.nativePrev()) {
+          // On the Short that came right after it: the player's own Previous goes back to it.
+        } else {
+          message += ' Go back to it to see it again.';
+        }
+      } else if (!state.currentInfo || state.currentInfo.key !== key) {
+        const back = state.list.find((x) => x.info.key === key && x.el.isConnected && eligible(x));
+        if (back) {
+          // Step back: the item that had replaced it gets its number again when it comes round.
+          if (state.currentInfo) state.shownCount = Math.max(0, state.shownCount - 1);
+          setCurrent(back, false);
+        } else {
+          message += ' The site has taken it off the page; it will come up again in this feed.';
+        }
+      }
+      const plain = message === `Undid ${BUTTON_NAMES[last.action]}.`;
+      O.ui.toast(message, plain ? 'ok' : 'warn', plain ? 2800 : 5000);
+    } finally {
+      state.busy = false;
       if (state.surface.mode !== 'native') scan();
       updateBar();
     }
@@ -2449,6 +2578,8 @@ const browser = (() => {
       laterEnabled: ready,
       showQueue: !!adapter.hasQueue,
       queueEnabled: ready && !!adapter.canQueue && adapter.canQueue(info),
+      undoEnabled: !state.busy && !!undoable(),
+      undoTitle: undoable() ? `Undo: take back the last ${BUTTON_NAMES[undoable().action]} (Alt+Shift+U)` : 'Nothing to undo on this page yet',
       countText: sortedToday === null ? '' : `${sortedToday} sorted today`,
       laterHref: adapter.laterLink ? adapter.laterLink.href : '',
       laterLabel: adapter.laterLink ? adapter.laterLink.label : '',
@@ -2555,6 +2686,7 @@ const browser = (() => {
   }
 
   function setup({ navigating = false } = {}) {
+    const before = state.surface;
     // Leaving a one-at-a-time feed for another page: keep it hidden until the site has swapped it out.
     const otherPage = navigating && pageOf(location.href) !== pageOf(state.url);
     if (otherPage && state.quantize && state.surface.mode !== 'native' && !state.feedMissing) retire();
@@ -2585,6 +2717,13 @@ const browser = (() => {
 
     const s = O.settings;
     state.surface = adapter.surface(location);
+    // Undo works on the page the presses were made on; in the Shorts player, on the Shorts passed since.
+    const stillNative = navigating && before && before.mode === 'native' && state.surface.mode === 'native' && before.name === state.surface.name;
+    state.undo = stillNative ? state.undo.filter((r) => r.native) : [];
+    // Shorts: the first Short reached after a press that moved on is the one "previous" leads back from.
+    // Taken from the address at once, so an Undo straight after Next works before the Short's title loads.
+    const top = state.undo[state.undo.length - 1];
+    if (stillNative && top && top.movedOn && !top.after && adapter.nativeKey) top.after = adapter.nativeKey() || null;
     const enabled = state.surface.kind === 'feed' && !!(s.surfaces[SITE] && s.surfaces[SITE][state.surface.name]);
     state.quantize = enabled && !s.paused[SITE];
     applyFlags();
@@ -2701,6 +2840,18 @@ const browser = (() => {
         clearCurrent();
         scheduleScan();
       }
+    });
+
+    // ...and an Undo in another tab lets the item come back here.
+    browser.storage.onChanged.addListener((changes, area) => {
+      const ping = area === 'local' && changes.unsortedPing && changes.unsortedPing.newValue;
+      if (!ping || !Array.isArray(ping.keys)) return;
+      let changed = false;
+      for (const k of ping.keys) if (state.sorted.delete(k)) changed = true;
+      if (state.nativeInfo && ping.keys.includes(state.nativeInfo.key)) state.nativeSorted = false;
+      for (const x of state.list) if (ping.keys.includes(x.info.key)) x.el.removeAttribute('otaat-sorted');
+      if (changed) scheduleScan();
+      updateBar();
     });
 
     browser.runtime.onMessage.addListener((msg) => {

@@ -22,7 +22,10 @@ import java.util.regex.Pattern;
 public final class Format {
     private Format() {}
 
-    public static final String[] ACTIONS = {"seen", "skipped", "deferred", "queued"};
+    // `undone`: Undo took back an earlier Next / Later / Queue (that entry stays in its own file; this one says so).
+    public static final String[] ACTIONS = {"seen", "skipped", "deferred", "queued", "undone"};
+    /** The presses that sort an item (and that Undo can take back). */
+    public static final String[] DISPOSITIONS = {"skipped", "deferred", "queued"};
 
     /** One log event, as stored (the extension's event shape). */
     public static final class Event {
@@ -42,11 +45,27 @@ public final class Format {
         public String thumb;
         public Map<String, String> extra; // null = none; empty map = {}
         public String note;
+        public Long undoes; // on an `undone` entry: the id of the entry it took back
     }
 
     public static boolean isAction(String a) {
         for (String x : ACTIONS) if (x.equals(a)) return true;
         return false;
+    }
+
+    public static boolean isDisposition(String a) {
+        for (String x : DISPOSITIONS) if (x.equals(a)) return true;
+        return false;
+    }
+
+    /** What the bar's buttons are called, for the note on an `undone` entry (format.js BUTTON_NAMES). */
+    public static String buttonName(String action) {
+        switch (action) {
+            case "skipped": return "Next";
+            case "deferred": return "Later";
+            case "queued": return "Queue";
+            default: return action;
+        }
     }
 
     static String siteName(String site) {
@@ -62,6 +81,7 @@ public final class Format {
             case "skipped": return "Skipped (Next)";
             case "deferred": return "Deferred (Later)";
             case "queued": return "Queued (YouTube queue)";
+            case "undone": return "Undone (Undo)";
             default: return action;
         }
     }
@@ -316,6 +336,7 @@ public final class Format {
             b.append('}');
         }
         field(b, "note", ev.note);
+        if (ev.undoes != null) b.append(",\"undoes\":").append(ev.undoes.longValue());
         return b.append('}').toString();
     }
 

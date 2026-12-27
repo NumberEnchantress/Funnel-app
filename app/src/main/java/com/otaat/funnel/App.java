@@ -10,6 +10,7 @@ import android.util.Log;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -177,9 +178,12 @@ public final class App extends Application {
         try {
             List<String[]> found = files.readOthersSorted(device());
             if (found.isEmpty()) return;
-            List<String> added = store.importSorted(found);
-            if (!added.isEmpty()) main.post(() -> {
-                if (youtube != null) youtube.sortedElsewhere(added);
+            List<String> unsorted = new ArrayList<>();
+            List<String> added = store.importSorted(found, unsorted);
+            if (!added.isEmpty() || !unsorted.isEmpty()) main.post(() -> {
+                if (youtube == null) return;
+                if (!added.isEmpty()) youtube.sortedElsewhere(added);
+                if (!unsorted.isEmpty()) youtube.unsortedElsewhere(unsorted); // undone there: may come up again here
             });
         } catch (Exception e) {
             Log.w(TAG, "reading other devices' logs failed", e);

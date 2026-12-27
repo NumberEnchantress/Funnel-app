@@ -47,6 +47,9 @@ const EVENTS = [
   { ...base, id: 5, ts: Date.UTC(2026, 5, 6, 7, 8, 9), action: 'seen', key: 'youtube:post:Ug', kind: 'post', url: 'https://www.youtube.com/post/Ug', title: '', snippet: 'A community post\nwith two lines and a   separator', extra: { community: 'r/x' } }, // (empty extras are never stored)
   { ...base, id: 6, ts: Date.UTC(2026, 5, 6, 7, 8, 9), action: 'seen', key: 'youtube:nourl', title: 'Control \u0001 chars \u007f', snippet: 'Different snippet' },
   { id: 7, ts: Date.UTC(2026, 2, 29, 1, 30, 0), action: 'seen', site: 'youtube', key: 'youtube:k7' },
+  // Undo (1.2.0): its own file (undone.phone.md), and `undoes` after `note` in the JSONL record.
+  { ...base, id: 8, ts: Date.UTC(2026, 10, 1, 4, 2, 30), action: 'undone', key: 'youtube:abc', url: 'https://www.youtube.com/watch?v=abc', title: 'Taken back', author: 'A B', note: 'undid Next from 2026-11-01 04:02:03', undoes: 2 },
+  { ...base, id: 123456789012, ts: Date.UTC(2026, 10, 2, 9, 0, 0), action: 'undone', key: 'youtube:emoji', undoes: 123456789011 },
 ];
 
 test('Format.java writes exactly what format.js writes', (t) => {
@@ -62,6 +65,7 @@ test('Format.java writes exactly what format.js writes', (t) => {
     [ev.id, ev.ts, ev.day, ev.action, ev.site, ev.key, ev.kind, ev.url, ev.title, ev.author, ev.snippet, ev.surface, ev.pageUrl, ev.thumb, ev.note]
       .map((v) => (v === undefined ? '-' : b64(v)))
       .concat(ev.extra ? Object.entries(ev.extra).flat().map(b64).join(',') : '-')
+      .concat(ev.undoes === undefined ? '-' : b64(ev.undoes))
       .join('\t')
   ).join('\n');
   const lines = execFileSync(java, ['-cp', out, 'FormatCheck'], { input, encoding: 'utf8' }).trim().split('\n');
@@ -84,6 +88,9 @@ Written by the Funnel (One Thing At A Time) Android app. Newest entries at the b
 `, `header #${ev.id}`);
     assert.equal(paths, `${F.dayFolder(day)}/${ev.action}.phone.md|${F.dayFolder(day)}/events.phone.jsonl`);
   });
+  // The undone record really carries `undoes`, last (so the comparison above isn't of two lines without it).
+  assert.match(F.jsonlLine(EVENTS[7]), /"note":"undid Next from [^"]+","undoes":2\}\n$/);
+  assert.match(unb64(lines[7].split('\t')[2]), /^# Undone \(Undo\) — /);
 });
 
 test('the day title is written the way Firefox writes it in the desktop logs', () => {

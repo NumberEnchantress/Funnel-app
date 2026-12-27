@@ -5,6 +5,7 @@
   const U = O.util;
   const YT = 'https://www.youtube.com';
   const WATCH_LATER_URL = `${YT}/playlist?list=WL`;
+  const WATCH_LATER_KEPT = 'Watch later on YouTube';
 
   // ---------------------------------------------------------------- page-world bridge (see yt-main.js)
 
@@ -325,9 +326,11 @@
   const NEXT_TRIES = 3;
   const NEXT_RECHECK_MS = 1500;
   let nextChain = 0; // a newer Next press replaces an older one's follow-up
-  function pressShortsNext() {
+  /** Press the Shorts player's own Next (down) or Previous (up) button. */
+  function pressShortsNav(down) {
+    const box = down ? '#navigation-button-down' : '#navigation-button-up';
     // In priority order (a comma list would return the outer wrapper first, which ignores clicks).
-    for (const sel of ['#navigation-button-down button', '#navigation-button-down [role="button"]']) {
+    for (const sel of [`${box} button`, `${box} [role="button"]`]) {
       const btn = document.querySelector(sel);
       if (btn && !btn.disabled) {
         btn.click();
@@ -336,12 +339,36 @@
     }
     // m.youtube.com: the carousel's (visually hidden) accessibility buttons — Previous, then Next.
     const a11y = document.querySelectorAll('shorts-carousel [class*="A11yNav"] button, shorts-carousel .hidden-a11y-nav button');
-    const next = a11y.length >= 2 ? a11y[a11y.length - 1] : null;
-    if (next && !next.disabled) {
-      next.click();
+    const btn = a11y.length >= 2 ? a11y[down ? a11y.length - 1 : 0] : null;
+    if (btn && !btn.disabled) {
+      btn.click();
       return true;
     }
     return false;
+  }
+  const pressShortsNext = () => pressShortsNav(true);
+
+  /**
+   * Press, and if the address hasn't changed after NEXT_RECHECK_MS, press again (NEXT_TRIES presses in all),
+   * then say so. YouTube can ignore a press while the Short is still setting up; the wait is long enough that
+   * a slow but working press is never doubled.
+   */
+  function pressUntilMoved(press, failMessage) {
+    const from = location.href;
+    if (!press()) return false;
+    const chain = ++nextChain;
+    let presses = 1;
+    const check = () => {
+      if (chain !== nextChain || location.href !== from) return;
+      if (presses >= NEXT_TRIES || !press()) {
+        O.ui.toast(failMessage, 'warn');
+        return;
+      }
+      presses++;
+      setTimeout(check, NEXT_RECHECK_MS);
+    };
+    setTimeout(check, NEXT_RECHECK_MS);
+    return true;
   }
 
   O.adapters.youtube = {
@@ -408,6 +435,7 @@
       return this.hasQueue && this.isVideo(info);
     },
 
+    // keptBy: where YouTube itself now holds the video; Undo takes back only the extension's own sorting.
     async later(el, info) {
       if (!this.isVideo(info)) {
         return { local: true, message: 'Saved to your Later list (only videos can go into Watch Later)' };
@@ -416,7 +444,7 @@
       if (r.ok && r.via === 'api') {
         // Phone site: YouTube's API gives a definite answer within a moment, so log what really happened.
         const c = await call('confirmWatchLater', {}, 8000);
-        if (c.ok && c.verified) return { local: false, kind: 'ok', message: 'Saved to Watch later', note: 'watch later' };
+        if (c.ok && c.verified) return { local: false, kind: 'ok', message: 'Saved to Watch later', note: 'watch later', keptBy: WATCH_LATER_KEPT };
         return {
           local: true,
           kind: 'warn',
@@ -424,6 +452,7 @@
             ? "YouTube didn't accept it for Watch later — saved to your Later list instead"
             : 'No answer from YouTube — saved to your Later list (it may also be in Watch later)',
           note: c.ok ? 'watch later refused: extension Later list' : 'watch later unconfirmed: extension Later list',
+          keptBy: c.ok ? '' : WATCH_LATER_KEPT,
         };
       }
       if (r.ok) {
@@ -434,6 +463,7 @@
           kind: 'ok',
           message: 'Saving to Watch later…',
           note: 'watch later',
+          keptBy: WATCH_LATER_KEPT,
           confirm: async () => {
             const c = await call('confirmWatchLater', {}, 5000);
             return !!(c.ok && c.verified);
@@ -461,7 +491,7 @@
     async queue(el, info) {
       if (!this.canQueue(info)) return { ok: false, message: this.hasQueue ? 'Only videos can be queued' : "YouTube's phone site has no play queue" };
       const r = await call('queue', { videoId: info.videoId });
-      if (r.ok) return { ok: true, message: 'Added to the queue' };
+      if (r.ok) return { ok: true, message: 'Added to the queue', keptBy: "YouTube's play queue" };
       return { ok: false, message: `Could not add to the queue (${r.error || 'unknown'})` };
     },
 
@@ -504,27 +534,20 @@
       };
     },
 
-    /**
-     * Press the Shorts player's own Next button. YouTube can ignore a press while the Short is still
-     * setting up, so if the address hasn't changed after NEXT_RECHECK_MS, press again (NEXT_TRIES presses
-     * in all), then say so. The wait is long enough that a slow but working press is never doubled.
-     */
+    /** Press the Shorts player's own Next button (again if YouTube ignores it, see pressUntilMoved). */
     nativeNext() {
-      const from = location.href;
-      if (!pressShortsNext()) return false;
-      const chain = ++nextChain;
-      let presses = 1;
-      const check = () => {
-        if (chain !== nextChain || location.href !== from) return;
-        if (presses >= NEXT_TRIES || !pressShortsNext()) {
-          O.ui.toast("YouTube didn't move to the next Short; scroll to continue.", 'warn');
-          return;
-        }
-        presses++;
-        setTimeout(check, NEXT_RECHECK_MS);
-      };
-      setTimeout(check, NEXT_RECHECK_MS);
-      return true;
+      return pressUntilMoved(pressShortsNext, "YouTube didn't move to the next Short; scroll to continue.");
+    },
+
+    /** The Short on screen, from the address (known before its title loads). */
+    nativeKey() {
+      const m = location.pathname.match(/^\/shorts\/([\w-]+)/);
+      return m ? `youtube:${m[1]}` : '';
+    },
+
+    /** Undo after Next: back to the Short before this one, with the player's own Previous button. */
+    nativePrev() {
+      return pressUntilMoved(() => pressShortsNav(false), "YouTube didn't go back; scroll up to see it again.");
     },
 
     onPage(surf, settings) {

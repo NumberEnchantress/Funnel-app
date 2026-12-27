@@ -23,7 +23,7 @@ import java.util.Map;
  * which keeps everything across crashes and reboots. Only used from the app's single I/O thread.
  */
 public final class Store extends SQLiteOpenHelper {
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
 
     public Store(Context context) {
         super(context, "otaat.db", null, VERSION);
@@ -42,7 +42,8 @@ public final class Store extends SQLiteOpenHelper {
         // AUTOINCREMENT: ids only ever increase, even after deletes (the file writer relies on it).
         db.execSQL("CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, day TEXT NOT NULL,"
                 + " action TEXT NOT NULL, site TEXT, key TEXT NOT NULL, kind TEXT, url TEXT, title TEXT, author TEXT,"
-                + " snippet TEXT, surface TEXT, pageUrl TEXT, thumb TEXT, extra TEXT, note TEXT, uid TEXT)");
+                + " snippet TEXT, surface TEXT, pageUrl TEXT, thumb TEXT, extra TEXT, note TEXT, uid TEXT,"
+                + " undoes INTEGER)");
         db.execSQL("CREATE UNIQUE INDEX events_uid ON events(uid)");
         db.execSQL("CREATE INDEX events_day ON events(day)");
         db.execSQL("CREATE INDEX events_key ON events(key)");
@@ -74,6 +75,8 @@ public final class Store extends SQLiteOpenHelper {
             db.execSQL("CREATE UNIQUE INDEX events_uid ON events(uid)");
         }
         if (oldVersion < 3) createHistory(db);
+        // Undo (extension 1.2.0): an `undone` entry names the entry it took back.
+        if (oldVersion < 4) db.execSQL("ALTER TABLE events ADD COLUMN undoes INTEGER");
     }
 
     // ------------------------------------------------------------------ events
@@ -129,9 +132,10 @@ public final class Store extends SQLiteOpenHelper {
 
     /**
      * Store log entries: { action, item, surface, pageUrl, note, localLater, ts }. A repeat sighting
-     * inside the seenRepeatHours window is dropped. Returns the stored events, in order.
+     * inside the seenRepeatHours window is dropped. Returns the stored events, in order; `ids` (if given) gets
+     * the id of every entry that is in the store after this, a resent one included (Undo names a press by it).
      */
-    public List<Format.Event> addEvents(JSONArray entries, double seenRepeatHours, int[] repeats) throws JSONException {
+    public List<Format.Event> addEvents(JSONArray entries, double seenRepeatHours, int[] repeats, List<Long> ids) throws JSONException {
         long windowMs = (long) (Math.max(0, seenRepeatHours) * 3600 * 1000);
         List<Format.Event> stored = new ArrayList<>();
         SQLiteDatabase db = getWritableDatabase();
@@ -143,12 +147,15 @@ public final class Store extends SQLiteOpenHelper {
                 JSONObject item = pickItem(entry.optJSONObject("item"));
                 String action = entry.optString("action");
                 String key = item.optString("key");
-                if (key.isEmpty() || !Format.isAction(action)) continue;
+                // `undone` entries are only ever written by undo() below, which checks what is being undone.
+                if (key.isEmpty() || !Format.isAction(action) || action.equals("undone")) continue;
                 // The same entry sent again (a resend after a slow answer): it is stored already.
                 String uid = str(entry.opt("uid"));
                 if (uid != null) uid = Format.cut(uid, 80);
-                if (uid != null && longQuery(db, "SELECT id FROM events WHERE uid = ?", uid) != null) {
+                Long already = uid == null ? null : longQuery(db, "SELECT id FROM events WHERE uid = ?", uid);
+                if (already != null) {
                     if (repeats != null) repeats[0]++;
+                    if (ids != null) ids.add(already);
                     continue;
                 }
                 long ts = entry.optLong("ts", 0);
@@ -199,8 +206,14 @@ public final class Store extends SQLiteOpenHelper {
                 v.put("uid", uid);
                 ev.id = db.insertOrThrow("events", null, v);
                 stored.add(ev);
+                if (ids != null) ids.add(ev.id);
 
-                if (!action.equals("seen")) {
+                // What this press replaces (an earlier sorted mark, an earlier Later-list entry) is kept beside it,
+                // so that Undo can put it back instead of losing an earlier press that still stands.
+                JSONObject replaced = new JSONObject();
+                if (Format.isDisposition(action)) {
+                    JSONObject prev = sortedRow(db, key);
+                    if (prev != null) replaced.put("sorted", prev);
                     ContentValues s = new ContentValues();
                     s.put("key", key);
                     s.put("action", action);
@@ -209,6 +222,8 @@ public final class Store extends SQLiteOpenHelper {
                     db.insertWithOnConflict("sorted", null, s, SQLiteDatabase.CONFLICT_REPLACE);
                 }
                 if (action.equals("deferred") && entry.optBoolean("localLater", true)) {
+                    JSONObject prev = laterRow(db, key);
+                    if (prev != null) replaced.put("later", prev);
                     JSONObject later = new JSONObject(item.toString());
                     later.put("surface", ev.surface);
                     ContentValues l = new ContentValues();
@@ -218,6 +233,7 @@ public final class Store extends SQLiteOpenHelper {
                     l.put("done", 0);
                     db.insertWithOnConflict("later", null, l, SQLiteDatabase.CONFLICT_REPLACE);
                 }
+                if (replaced.length() > 0) kvPut(db, "replaced:" + ev.id, replaced.toString());
                 // (No UPSERT: Android 10's SQLite predates it.)
                 db.execSQL("INSERT OR IGNORE INTO counts (day, action, n) VALUES (?, ?, 0)", new Object[] {ev.day, action});
                 db.execSQL("UPDATE counts SET n = n + 1 WHERE day = ? AND action = ?", new Object[] {ev.day, action});
@@ -235,8 +251,187 @@ public final class Store extends SQLiteOpenHelper {
         }
     }
 
+    /** The sorted row for a key as JSON ({ key, action, ts, source }), or null. */
+    private static JSONObject sortedRow(SQLiteDatabase db, String key) throws JSONException {
+        try (Cursor c = db.rawQuery("SELECT key, action, ts, source FROM sorted WHERE key = ?", new String[] {key})) {
+            if (!c.moveToFirst()) return null;
+            JSONObject o = new JSONObject();
+            o.put("key", c.getString(0));
+            o.putOpt("action", col(c, 1));
+            o.put("ts", c.getLong(2));
+            o.putOpt("source", col(c, 3));
+            return o;
+        }
+    }
+
+    /** The Later-list row for a key as JSON ({ key, item, addedTs, done, doneTs }), or null. */
+    private static JSONObject laterRow(SQLiteDatabase db, String key) throws JSONException {
+        try (Cursor c = db.rawQuery("SELECT key, item, addedTs, done, doneTs FROM later WHERE key = ?", new String[] {key})) {
+            if (!c.moveToFirst()) return null;
+            JSONObject o = new JSONObject();
+            o.put("key", c.getString(0));
+            o.put("item", c.getString(1));
+            if (!c.isNull(2)) o.put("addedTs", c.getLong(2));
+            o.put("done", c.getInt(3));
+            if (!c.isNull(4)) o.put("doneTs", c.getLong(4));
+            return o;
+        }
+    }
+
+    private static void putSortedRow(SQLiteDatabase db, JSONObject row) {
+        ContentValues s = new ContentValues();
+        s.put("key", row.optString("key"));
+        s.put("action", row.optString("action", null));
+        s.put("ts", row.optLong("ts"));
+        s.put("source", row.optString("source", "here"));
+        db.insertWithOnConflict("sorted", null, s, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    private static void putLaterRow(SQLiteDatabase db, JSONObject row) {
+        ContentValues l = new ContentValues();
+        l.put("key", row.optString("key"));
+        l.put("item", row.optString("item"));
+        if (row.has("addedTs")) l.put("addedTs", row.optLong("addedTs"));
+        l.put("done", row.optInt("done"));
+        if (row.has("doneTs")) l.put("doneTs", row.optLong("doneTs"));
+        db.insertWithOnConflict("later", null, l, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    private static String kvGet(SQLiteDatabase db, String k) {
+        try (Cursor c = db.rawQuery("SELECT v FROM kv WHERE k = ?", new String[] {k})) {
+            return c.moveToFirst() && !c.isNull(0) ? c.getString(0) : null;
+        }
+    }
+
+    private static void kvPut(SQLiteDatabase db, String k, String v) {
+        ContentValues cv = new ContentValues();
+        cv.put("k", k);
+        cv.put("v", v);
+        db.insertWithOnConflict("kv", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    /** What undo() did, for the caller: the `undone` event, and whether the item still counts as sorted. */
+    public static final class Undone {
+        public Format.Event event;
+        public boolean stillSorted;
+    }
+
+    /**
+     * Take back one Next / Later / Queue (by its event id), as the extension's db.js undo() does. The original
+     * entry stays in the log; an `undone` entry is added after it, the item stops counting as sorted (unless
+     * it was sorted again since), its copy on the Later list goes, and that day's count for the action drops
+     * by one. If the press had replaced an earlier one (a second Later on the same item), the earlier mark and
+     * Later entry come back.
+     * The app's own addition: a Queue press also put the video on Up next (the app's play queue, which the
+     * extension doesn't have: it leaves YouTube's queue alone). That copy goes too, if it is still waiting and
+     * was put there by this press. Returns null if there is nothing to undo (unknown id, not a press, done twice).
+     */
+    public Undone undo(long id, String surface, String pageUrl) throws JSONException {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            // An id handed out before the log was renumbered (see shiftIdsAbove) moves with its entry. Ids only
+            // ever grow, so each shift, in order, applies to exactly the ids that existed when it happened.
+            String shifts = kvGet(db, "idShifts");
+            if (shifts != null) {
+                JSONArray list = new JSONArray(shifts);
+                for (int i = 0; i < list.length(); i++) {
+                    JSONArray sh = list.getJSONArray(i);
+                    if (id <= sh.getLong(0)) id += sh.getLong(1);
+                }
+            }
+            Format.Event ev;
+            try (Cursor c = db.rawQuery("SELECT " + EVENT_COLS + " FROM events WHERE id = ?", new String[] {String.valueOf(id)})) {
+                ev = c.moveToFirst() ? readEvent(c) : null;
+            }
+            if (ev == null || !Format.isDisposition(ev.action)) return null;
+            String mark = "undone:" + ev.id;
+            if (kvGet(db, mark) != null) return null;
+            kvPut(db, mark, "true");
+
+            String r = kvGet(db, "replaced:" + ev.id);
+            JSONObject replaced = r == null ? new JSONObject() : new JSONObject(r);
+            Undone out = new Undone();
+            JSONObject sorted = sortedRow(db, ev.key);
+            out.stillSorted = sorted != null;
+            // Only if the mark is still this press's: a later press (or another device's) stands.
+            if (sorted != null && ev.action.equals(sorted.optString("action")) && sorted.optLong("ts") == ev.ts) {
+                JSONObject prev = replaced.optJSONObject("sorted");
+                if (prev != null) putSortedRow(db, prev);
+                else {
+                    db.delete("sorted", "key = ?", new String[] {ev.key});
+                    out.stillSorted = false;
+                }
+            }
+            if (ev.action.equals("deferred")) {
+                Long added = longQuery(db, "SELECT addedTs FROM later WHERE key = ?", ev.key);
+                if (added != null && added == ev.ts) {
+                    JSONObject prev = replaced.optJSONObject("later");
+                    if (prev != null) putLaterRow(db, prev);
+                    else db.delete("later", "key = ?", new String[] {ev.key});
+                }
+            }
+            if (ev.action.equals("queued")) {
+                // The engine takes the press's time before asking for Up next, so a copy this press added is
+                // no older than it; an older one was already waiting (and stays). A later Queue press of the
+                // same item that still stands owns whatever is there now.
+                boolean laterPress = longQuery(db, "SELECT 1 FROM events e WHERE e.key = ? AND e.action = 'queued' AND e.id > ?"
+                        + " AND NOT EXISTS (SELECT 1 FROM kv WHERE kv.k = 'undone:' || e.id)", ev.key, String.valueOf(ev.id)) != null;
+                if (!laterPress) {
+                    db.delete("queue", "key = ? AND addedTs >= ?", new String[] {ev.key, String.valueOf(ev.ts)});
+                }
+            }
+            String day = Format.dayOf(ev);
+            db.execSQL("UPDATE counts SET n = MAX(0, n - 1) WHERE day = ? AND action = ?", new Object[] {day, ev.action});
+
+            long ts = System.currentTimeMillis();
+            Format.Event u = new Format.Event();
+            u.ts = ts;
+            u.day = Format.localDate(ts);
+            u.action = "undone";
+            u.key = ev.key;
+            u.site = ev.site;
+            u.kind = ev.kind;
+            u.url = ev.url;
+            u.title = ev.title;
+            u.author = ev.author;
+            u.snippet = ev.snippet;
+            u.thumb = ev.thumb;
+            u.extra = ev.extra;
+            u.surface = Format.cut(surface != null && !surface.isEmpty() ? surface : ev.surface == null ? "" : ev.surface, 40);
+            u.pageUrl = Format.cut(pageUrl != null && !pageUrl.isEmpty() ? pageUrl : ev.pageUrl == null ? "" : ev.pageUrl, 2000);
+            u.note = "undid " + Format.buttonName(ev.action) + " from " + Format.localStamp(ev.ts);
+            u.undoes = ev.id;
+            ContentValues v = new ContentValues();
+            v.put("ts", u.ts);
+            v.put("day", u.day);
+            v.put("action", u.action);
+            v.put("site", u.site);
+            v.put("key", u.key);
+            v.put("kind", u.kind);
+            v.put("url", u.url);
+            v.put("title", u.title);
+            v.put("author", u.author);
+            v.put("snippet", u.snippet);
+            v.put("surface", u.surface);
+            v.put("pageUrl", u.pageUrl);
+            v.put("thumb", u.thumb);
+            v.put("extra", u.extra == null ? null : new JSONObject(u.extra).toString());
+            v.put("note", u.note);
+            v.put("undoes", u.undoes);
+            u.id = db.insertOrThrow("events", null, v);
+            db.execSQL("INSERT OR IGNORE INTO counts (day, action, n) VALUES (?, 'undone', 0)", new Object[] {u.day});
+            db.execSQL("UPDATE counts SET n = n + 1 WHERE day = ? AND action = 'undone'", new Object[] {u.day});
+            db.setTransactionSuccessful();
+            out.event = u;
+            return out;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     private static final String EVENT_COLS =
-            "id, ts, day, action, site, key, kind, url, title, author, snippet, surface, pageUrl, thumb, extra, note";
+            "id, ts, day, action, site, key, kind, url, title, author, snippet, surface, pageUrl, thumb, extra, note, undoes";
 
     private static String col(Cursor c, int i) {
         return c.isNull(i) ? null : c.getString(i);
@@ -260,6 +455,7 @@ public final class Store extends SQLiteOpenHelper {
         ev.thumb = col(c, 13);
         ev.extra = extraMap(col(c, 14));
         ev.note = col(c, 15);
+        ev.undoes = c.isNull(16) ? null : c.getLong(16);
         return ev;
     }
 
@@ -289,8 +485,27 @@ public final class Store extends SQLiteOpenHelper {
         try {
             if (first != 0 && first <= floor) {
                 long by = floor - first + 1;
+                long oldMax = lastId(db);
                 db.execSQL("UPDATE events SET id = -id");
                 db.execSQL("UPDATE events SET id = -id + ?", new Object[] {by});
+                // Everything that names an entry by its id moves with it: an `undone` entry's `undoes`, and the
+                // marks Undo keeps per press (via a temporary prefix, so no new key meets an old one).
+                db.execSQL("UPDATE events SET undoes = undoes + ? WHERE undoes IS NOT NULL", new Object[] {by});
+                for (String prefix : new String[] {"replaced:", "undone:"}) {
+                    int from = prefix.length() + 1;
+                    db.execSQL("UPDATE kv SET k = 'moving-' || ? || (CAST(substr(k, ?) AS INTEGER) + ?) WHERE k LIKE ? || '%'",
+                            new Object[] {prefix, from, by, prefix});
+                    db.execSQL("UPDATE kv SET k = substr(k, 8) WHERE k LIKE 'moving-' || ? || '%'", new Object[] {prefix});
+                }
+                // The page may still hold ids from before (its Undo list): undo() translates them through this.
+                try {
+                    String was = kvGet(db, "idShifts");
+                    JSONArray shifts = was == null ? new JSONArray() : new JSONArray(was);
+                    shifts.put(new JSONArray().put(oldMax).put(by));
+                    kvPut(db, "idShifts", shifts.toString());
+                } catch (JSONException e) {
+                    kvPut(db, "idShifts", new JSONArray().put(new JSONArray().put(oldMax).put(by)).toString());
+                }
             }
             Long seq = longQuery(db, "SELECT seq FROM sqlite_sequence WHERE name = 'events'");
             long want = Math.max(floor, lastId(db));
@@ -335,6 +550,7 @@ public final class Store extends SQLiteOpenHelper {
         o.putOpt("thumb", ev.thumb);
         if (ev.extra != null) o.put("extra", new JSONObject(ev.extra));
         o.putOpt("note", ev.note);
+        if (ev.undoes != null) o.put("undoes", ev.undoes.longValue());
         return o;
     }
 
@@ -425,23 +641,44 @@ public final class Store extends SQLiteOpenHelper {
         return out;
     }
 
-    /** Items sorted on another device. Never replaces this device's own record. Returns the keys that are new. */
-    public List<String> importSorted(List<String[]> keyActionTs) {
-        List<String> added = new ArrayList<>();
+    /**
+     * Items sorted on another device, in the order its file lists them. Never replaces this device's own
+     * record. An `undone` line there (Undo, extension 1.2.0) is not a sort: it takes back what that device's
+     * files had marked here, so the item can come up again (this device's own mark is left alone). Returns the
+     * keys now newly sorted; `unsorted` (if given) gets the keys that stopped being sorted.
+     */
+    public List<String> importSorted(List<String[]> keyActionTs, List<String> unsorted) {
+        // key -> sorted now? Only the end result counts (a press and its Undo read in one go cancel out).
+        Map<String, Boolean> changed = new LinkedHashMap<>();
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
             for (String[] k : keyActionTs) {
+                if (k[1].equals("undone")) {
+                    if (db.delete("sorted", "key = ? AND source = 'other'", new String[] {k[0]}) > 0) {
+                        if (Boolean.TRUE.equals(changed.get(k[0]))) changed.remove(k[0]);
+                        else changed.put(k[0], false);
+                    }
+                    continue;
+                }
                 ContentValues v = new ContentValues();
                 v.put("key", k[0]);
                 v.put("action", k[1]);
                 v.put("ts", Long.parseLong(k[2]));
                 v.put("source", "other");
-                if (db.insertWithOnConflict("sorted", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1) added.add(k[0]);
+                if (db.insertWithOnConflict("sorted", null, v, SQLiteDatabase.CONFLICT_IGNORE) != -1) {
+                    if (Boolean.FALSE.equals(changed.get(k[0]))) changed.remove(k[0]);
+                    else changed.put(k[0], true);
+                }
             }
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
+        }
+        List<String> added = new ArrayList<>();
+        for (Map.Entry<String, Boolean> e : changed.entrySet()) {
+            if (e.getValue()) added.add(e.getKey());
+            else if (unsorted != null) unsorted.add(e.getKey());
         }
         return added;
     }
@@ -488,7 +725,8 @@ public final class Store extends SQLiteOpenHelper {
 
     // ------------------------------------------------------------------ Up next (the app's play queue)
 
-    public int queueAdd(JSONObject item) throws JSONException {
+    /** Adds a video to Up next; `added[0]` says whether it is new there (false: it was waiting already). */
+    public int queueAdd(JSONObject item, boolean[] added) throws JSONException {
         JSONObject it = pickItem(item);
         String key = it.optString("key");
         // Only YouTube videos: Up next opens these addresses by itself.
@@ -498,7 +736,9 @@ public final class Store extends SQLiteOpenHelper {
         v.put("key", key);
         v.put("item", it.toString());
         v.put("addedTs", System.currentTimeMillis());
-        getWritableDatabase().insertWithOnConflict("queue", null, v, SQLiteDatabase.CONFLICT_IGNORE);
+        SQLiteDatabase db = getWritableDatabase();
+        if (added != null) added[0] = longQuery(db, "SELECT 1 FROM queue WHERE key = ?", key) == null;
+        db.insertWithOnConflict("queue", null, v, SQLiteDatabase.CONFLICT_IGNORE);
         return queueSize();
     }
 

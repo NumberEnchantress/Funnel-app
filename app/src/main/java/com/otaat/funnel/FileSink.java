@@ -322,8 +322,8 @@ public final class FileSink {
 
     /**
      * Reads the other devices' events files in this folder (the desktop extension's events.jsonl, another
-     * phone's events.tablet.jsonl, …) and returns what was sorted there: [key, action, ts]. Only new
-     * complete lines are read each time.
+     * phone's events.tablet.jsonl, …) and returns what was sorted there, or undone: [key, action, ts], in each
+     * file's order. Only new complete lines are read each time.
      */
     public List<String[]> readOthersSorted(String device) throws IOException {
         List<String[]> out = new ArrayList<>();
@@ -373,7 +373,8 @@ public final class FileSink {
                 JSONObject o = new JSONObject(line);
                 String action = o.optString("action");
                 String key = o.optString("key");
-                if (key.isEmpty() || !(action.equals("skipped") || action.equals("deferred") || action.equals("queued"))) continue;
+                // A sort, or an Undo of one (Store.importSorted takes that back); sightings don't matter here.
+                if (key.isEmpty() || !(Format.isDisposition(action) || action.equals("undone"))) continue;
                 long ts = parseIso(o.optString("time"));
                 out.add(new String[] {key, action, String.valueOf(ts)});
             } catch (JSONException ignored) {

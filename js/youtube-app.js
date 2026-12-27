@@ -15,7 +15,9 @@
   yt.queue = async function queue(el, info) {
     if (!this.isVideo(info)) return { ok: false, message: 'Only videos can be queued' };
     const r = await O.send('queue.add', { item: info });
-    if (r && r.ok) return { ok: true, message: `Added to Up next (${r.size} waiting)` };
+    // keptBy (extension 1.2.0): what Undo leaves alone. Undo takes a video it put on Up next off again (the
+    // app's Store.undo), so only one that was waiting there already is "still in Up next" afterwards.
+    if (r && r.ok) return { ok: true, message: `Added to Up next (${r.size} waiting)`, keptBy: r.added === false ? 'Up next' : '' };
     return { ok: false, message: 'Could not add it to Up next' };
   };
 

@@ -27,7 +27,7 @@ async function until(fn, message, timeout = 4000) {
 
 /** A fake app: answers like Bridge.java and records everything the page sent. */
 function fakeApp({ sorted = [] } = {}) {
-  const app = { sent: [], logged: [], sorted: new Set(sorted), queue: [], ui: null, toasts: [] };
+  const app = { sent: [], logged: [], sorted: new Set(sorted), queue: [], ui: null, toasts: [], undone: [], nextId: 1 };
   const listeners = [];
   const deliver = (data) => listeners.forEach((fn) => fn({ data }));
   app.token = 'test-token-123';
@@ -44,21 +44,35 @@ function fakeApp({ sorted = [] } = {}) {
       switch (msg.type) {
         case 'log':
           for (const e of msg.entries) {
+            e.id = app.nextId++;
             app.logged.push(e);
             if (e.action !== 'seen') app.sorted.add(e.item.key);
           }
-          result = { stored: msg.entries.length, handled: msg.entries.length, counts: { seen: 0, skipped: 0, deferred: 0, queued: 0 } };
+          result = { stored: msg.entries.length, handled: msg.entries.length, ids: msg.entries.map((e) => e.id), counts: { seen: 0, skipped: 0, deferred: 0, queued: 0, undone: 0 } };
           break;
+        case 'undo': {
+          // Like Store.undo: once per entry, only a Next / Later / Queue.
+          const ev = app.logged.find((e) => e.id === msg.id);
+          const ok = !!ev && ev.action !== 'seen' && !app.undone.includes(msg.id);
+          if (ok) {
+            app.undone.push(msg.id);
+            app.sorted.delete(ev.item.key);
+          }
+          result = { ok, counts: { seen: 0, skipped: 0, deferred: 0, queued: 0, undone: app.undone.length } };
+          break;
+        }
         case 'filterSorted':
           result = { sorted: msg.keys.filter((k) => app.sorted.has(k)) };
           break;
         case 'counts':
           result = { counts: { seen: 0, skipped: 0, deferred: 0, queued: 0 } };
           break;
-        case 'queue.add':
-          app.queue.push(msg.item);
-          result = { ok: true, size: app.queue.length };
+        case 'queue.add': {
+          const added = !app.queue.some((q) => q.key === msg.item.key);
+          if (added) app.queue.push(msg.item);
+          result = { ok: true, size: app.queue.length, added };
           break;
+        }
         case 'queue.ended':
           result = { played: false };
           break;
@@ -180,6 +194,60 @@ test('Queue adds to the app\'s Up next, is logged as queued, and moves on', asyn
   assert.equal(app.queue.length, 1);
   assert.equal(app.queue[0].videoId, 'NiCgcUTL9_Q');
   await until(() => items[1].hasAttribute('otaat-current'), 'moves on');
+});
+
+test('Undo (extension 1.2.0): greyed out at first; after Next it takes it back by id and the video is on screen again', async () => {
+  const { document, app } = page();
+  await until(() => current(document).length === 1 && app.ui && app.ui.nextEnabled, 'ready');
+  assert.equal(app.ui.undoEnabled, false, 'nothing to undo yet');
+  assert.match(app.ui.undoTitle, /Nothing to undo/);
+  const items = [...document.querySelectorAll('ytm-rich-item-renderer')];
+  app.press('next');
+  await until(() => items[1].hasAttribute('otaat-current') && app.ui.undoEnabled, 'moved on, Undo offered');
+  assert.match(app.ui.undoTitle, /^Undo: take back the last Next/);
+  const skipped = app.logged.find((e) => e.action === 'skipped');
+  app.press('undo');
+  await until(() => items[0].hasAttribute('otaat-current'), 'the video is back');
+  const undo = app.sent.find((m) => m.type === 'undo');
+  assert.equal(undo.id, skipped.id, 'names the press by the id the log gave it');
+  assert.equal(undo.surface, 'home');
+  assert.ok(!items[0].hasAttribute('otaat-sorted'));
+  assert.equal(current(document).length, 1);
+  await until(() => app.toasts.includes('Undid Next.'), 'says what it did');
+  await until(() => app.ui.undoEnabled === false, 'nothing more to undo');
+  // Taken back once only: Next on it again is a new press that Undo can take back in its turn.
+  app.press('next');
+  await until(() => items[1].hasAttribute('otaat-current') && app.ui.undoEnabled, 'Next again');
+  assert.equal(app.logged.filter((e) => e.action === 'skipped').length, 2);
+});
+
+test('Undo of Queue: the app takes it off Up next itself, so nothing is said to be kept; one already waiting is', async () => {
+  const { document, app } = page();
+  await until(() => current(document).length === 1 && app.ui && app.ui.queueEnabled, 'ready');
+  const items = [...document.querySelectorAll('ytm-rich-item-renderer')];
+  app.press('queue');
+  await until(() => items[1].hasAttribute('otaat-current') && app.ui.undoEnabled, 'queued, moved on');
+  app.press('undo');
+  await until(() => items[0].hasAttribute('otaat-current'), 'back');
+  await until(() => app.toasts.includes('Undid Queue.'), 'plain message');
+  // This fake app (unlike Store.undo) left it on Up next, so the next Queue press is answered "added: false":
+  // as if it had been waiting there before the press.
+  assert.equal(app.queue.length, 1);
+  app.press('queue');
+  await until(() => items[1].hasAttribute('otaat-current') && app.ui.undoEnabled, 'queued again');
+  app.press('undo');
+  await until(() => app.toasts.some((t) => t === 'Undid Queue. It is still in Up next.'), 'says it is still on Up next');
+});
+
+test('an item undone on another device can come back in the feed (unsortedPing)', async () => {
+  const { document, app } = page({ sorted: ['youtube:NiCgcUTL9_Q'] });
+  await until(() => current(document).length === 1, 'a current video');
+  const items = [...document.querySelectorAll('ytm-rich-item-renderer')];
+  assert.ok(items[1].hasAttribute('otaat-current'));
+  app.sorted.delete('youtube:NiCgcUTL9_Q');
+  app.push({ type: 'storage', changes: { unsortedPing: { newValue: { keys: ['youtube:NiCgcUTL9_Q'], ts: Date.now() } } } });
+  app.press('next');
+  await until(() => app.logged.some((e) => e.action === 'seen' && e.item.key === 'youtube:NiCgcUTL9_Q'), 'shown after all');
 });
 
 test('the user\'s settings are used before the page is parsed (e.g. a paused site is not hidden)', async () => {
