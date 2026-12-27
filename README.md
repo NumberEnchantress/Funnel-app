@@ -95,8 +95,18 @@ doesn't come up on the phone.
   when a video ends YouTube isn't told, so it can't start a recommendation. Playlists you open yourself
   still play through; Up next plays if it has anything. Turning off *Keep autoplay off* in Settings leaves
   YouTube's own choice alone.
-- **Background play and picture-in-picture are not supported yet.** Like the free YouTube app, a video
-  stops when you leave the app.
+- **Background play and picture-in-picture.** Both are on by default and can be switched off in
+  **Settings → Playing videos**. With picture-in-picture on, going Home (or to another app) while a video
+  plays keeps it playing in a small window; closing that window stops it. With background play on, a video
+  keeps playing with the screen off or the app in the background. While a video is playing there is a
+  media notification (also on the lock screen) with pause / play and back / forward 10 seconds, and
+  headphone and Bluetooth buttons work. How: YouTube's phone site pauses a video when the page is hidden
+  (and when the window is as small as a picture-in-picture one, unless you have Premium), so while a
+  video plays the app tells the page it is still in full view and full size.
+- **History.** The **↺** button (and the History link on the Logs, Later and Settings pages) lists the
+  videos you've played in the app, newest first, with how far you got. A tap plays one again from
+  there. The history is kept in the app only (the latest 2,000 videos); it isn't part of the log files, and
+  you can remove a video or clear it all.
 - **YouTube's terms of service.** The app shows YouTube's own site and hides parts of it, as the browser
   extension does. It's meant for your own personal use.
 - **If YouTube changes its site** so that the app can't find a feed, the feed stays hidden for a few
@@ -153,10 +163,30 @@ node tools/cdp.js --file tools/frames.js     # counts visible feed items on ever
 
 `frames.js` must report `framesWithMoreThanOneFeedItem: 0`.
 
-**Release signing.** Create a key once (`keytool -genkeypair -v -keystore funnel.jks -alias funnel
--keyalg RSA -keysize 4096 -validity 36500`), keep it safe and out of the repository, and sign with
-`apksigner sign --ks funnel.jks app/build/outputs/apk/release/app-release-unsigned.apk`. Updates must be
-signed with the same key.
+**Release signing.** Create a key once, somewhere outside the repository, and keep a backup: updates
+must be signed with the same key, or the phone refuses them and the app has to be uninstalled (losing its
+data, though not your log files).
+
+```bash
+keytool -genkeypair -v -keystore funnel-release.jks -alias funnel -keyalg RSA -keysize 4096 -validity 36500
+```
+
+Then put a `keystore.properties` next to `settings.gradle` (it is ignored by git):
+
+```properties
+storeFile=C:/path/to/funnel-release.jks
+keyAlias=funnel
+```
+
+and build with the password in the environment, so it is never written to a file:
+
+```bash
+export FUNNEL_STORE_PASSWORD='…'          # and FUNNEL_KEY_PASSWORD if the key's password differs
+./gradlew assembleRelease                  # → app/build/outputs/apk/release/app-release.apk
+```
+
+Without `keystore.properties`, `assembleRelease` makes `app-release-unsigned.apk`, which can be signed by
+hand with `apksigner sign --ks funnel-release.jks …`.
 
 ## Status (first version, 2 November 2026)
 

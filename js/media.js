@@ -63,7 +63,9 @@
     // progress bar by itself. Only a jump (a seek, or a position read too early) is sent again.
     const key = JSON.stringify({ ...s, position: 0 });
     const expected = sentPosition + (JSON.parse(last || '{}').playing ? (Date.now() - sentAt) / 1000 : 0);
-    if (!force && key === last && Math.abs(s.position - expected) < 3) return;
+    // While it plays, the position is sent every 15 s anyway, so History can resume close to where it stopped.
+    const stale = s.playing && Date.now() - sentAt > 15000;
+    if (!force && !stale && key === last && Math.abs(s.position - expected) < 3) return;
     last = key;
     sentAt = Date.now();
     sentPosition = s.position;

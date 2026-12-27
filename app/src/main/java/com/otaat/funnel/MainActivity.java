@@ -239,7 +239,7 @@ public class MainActivity extends Activity implements Bridge.Host {
         buttons.addView(queue, lp);
         bar.addView(buttons);
 
-        // Always there, one tap each: today's count, Logs, Watch later, Later list, Settings. The row always
+        // Always there, one tap each: today's count, Logs, Watch later, Later list, History, Settings. The row always
         // fills the width exactly: the links share it evenly, and the count / status (on feeds) or the
         // "choose a folder" reminder takes the space left on the left. Nothing scrolls or gets cut off.
         LinearLayout links = new LinearLayout(this);
@@ -252,6 +252,10 @@ public class MainActivity extends Activity implements Bridge.Host {
         links.addView(chip("Logs", v -> openPage("logs", "")), weighted(0.8f));
         links.addView(chip("Watch later", v -> web.loadUrl(Urls.WATCH_LATER)), weighted(1.2f));
         links.addView(chip("Later list", v -> openPage("later", "")), weighted(1.1f));
+        TextView history = chip("↺", v -> openPage("history", ""));
+        history.setTextSize(18);
+        history.setContentDescription("History");
+        links.addView(history, weighted(0.5f));
         TextView settings = chip("⚙︎", v -> openPage("options", ""));
         settings.setTextSize(18);
         settings.setContentDescription("Settings");

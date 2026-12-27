@@ -46,7 +46,8 @@ final class Bridge {
     private static final Set<String> PAGES_ALLOWED = new HashSet<>(Arrays.asList(
             "counts", "totals", "events.query", "later.list", "later.update", "later.remove", "sorted.reset",
             "files.status", "files.syncNow", "files.rebuild", "openPage", "settings.get", "settings.set",
-            "app.get", "app.set", "export", "clipboard", "folder.choose", "queue.list", "queue.remove", "queue.play"));
+            "app.get", "app.set", "export", "clipboard", "folder.choose", "queue.list", "queue.remove", "queue.play",
+            "history.list", "history.remove", "history.clear"));
 
     private final Host host;
     private final boolean youtubePage;
@@ -147,6 +148,7 @@ final class Bridge {
             case "media.state":
                 host.onMediaState(msg);
                 reply.send(ok());
+                recordHistory(msg);
                 return;
             case "ui.toast":
                 host.onToast(msg.optString("text"), msg.optString("kind", "info"), msg.optInt("ms", 2800));
@@ -155,7 +157,7 @@ final class Bridge {
             case "openPage": {
                 String page = msg.optString("page");
                 if (page.equals("later-list")) page = "later";
-                if (!Arrays.asList("logs", "later", "options").contains(page)) {
+                if (!Arrays.asList("logs", "later", "options", "history").contains(page)) {
                     reply.send(error("unknown page"));
                     return;
                 }
@@ -192,6 +194,23 @@ final class Bridge {
             }
             JSONObject r = result;
             app.main.post(() -> reply.send(r));
+        });
+    }
+
+    /** A video that has really played (not an ad, not a page that only opened) goes on the History page. */
+    private void recordHistory(JSONObject state) {
+        String id = state.optString("videoId");
+        if (!state.optBoolean("watch") || state.optBoolean("ad") || id.isEmpty()) return;
+        long position = state.optLong("position");
+        if (!state.optBoolean("playing") && position <= 0) return;
+        String title = state.optString("title"), channel = state.optString("channel");
+        long duration = state.optLong("duration");
+        app.io.execute(() -> {
+            try {
+                app.store.historyTouch(id, title, channel, position, duration, System.currentTimeMillis());
+            } catch (RuntimeException e) {
+                Log.w(App.TAG, "history failed", e);
+            }
         });
     }
 
@@ -242,6 +261,14 @@ final class Bridge {
             }
             case "later.remove":
                 store.laterRemove(msg.optString("key"));
+                return ok();
+            case "history.list":
+                return store.historyList(msg.optLong("beforeTs", 0), msg.optInt("limit", 100));
+            case "history.remove":
+                store.historyRemove(msg.optString("videoId"));
+                return ok();
+            case "history.clear":
+                store.historyClear();
                 return ok();
             case "later.nativeConfirmed": {
                 String key = msg.optString("key");

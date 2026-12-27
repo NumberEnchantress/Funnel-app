@@ -23,7 +23,7 @@ import java.util.Map;
  * which keeps everything across crashes and reboots. Only used from the app's single I/O thread.
  */
 public final class Store extends SQLiteOpenHelper {
-    private static final int VERSION = 2;
+    private static final int VERSION = 3;
 
     public Store(Context context) {
         super(context, "otaat.db", null, VERSION);
@@ -57,6 +57,14 @@ public final class Store extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE journal (folder TEXT, path TEXT, sizeBefore INTEGER, data BLOB, maxId INTEGER, PRIMARY KEY (folder, path))");
         // Other devices' events.jsonl files already read (for items sorted elsewhere).
         db.execSQL("CREATE TABLE imports (folder TEXT, path TEXT, offset INTEGER, PRIMARY KEY (folder, path))");
+        createHistory(db);
+    }
+
+    /** Videos played in the app, for the History page. Not part of the logs (they keep the extension's format). */
+    private static void createHistory(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE history (videoId TEXT PRIMARY KEY, title TEXT, channel TEXT, firstTs INTEGER,"
+                + " lastTs INTEGER, position INTEGER, duration INTEGER)");
+        db.execSQL("CREATE INDEX history_last ON history(lastTs)");
     }
 
     @Override
@@ -65,6 +73,7 @@ public final class Store extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE events ADD COLUMN uid TEXT");
             db.execSQL("CREATE UNIQUE INDEX events_uid ON events(uid)");
         }
+        if (oldVersion < 3) createHistory(db);
     }
 
     // ------------------------------------------------------------------ events
@@ -613,5 +622,71 @@ public final class Store extends SQLiteOpenHelper {
         v.put("path", path);
         v.put("offset", offset);
         getWritableDatabase().insertWithOnConflict("imports", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+
+    // ------------------------------------------------------------------ history
+
+    private static final int HISTORY_KEEP = 2000;
+
+    /** A video is playing (or was): adds it, or moves it to the top with its latest position. */
+    public void historyTouch(String videoId, String title, String channel, long position, long duration, long now) {
+        if (videoId == null || !videoId.matches("[A-Za-z0-9_-]{6,20}")) return;
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            ContentValues v = new ContentValues();
+            v.put("lastTs", now);
+            v.put("position", Math.max(0, position));
+            if (duration > 0) v.put("duration", duration);
+            // A title read before YouTube filled it in is not allowed to wipe a good one.
+            if (title != null && !title.isEmpty()) v.put("title", cap(title, 500));
+            if (channel != null && !channel.isEmpty()) v.put("channel", cap(channel, 200));
+            if (db.update("history", v, "videoId = ?", new String[] {videoId}) == 0) {
+                v.put("videoId", videoId);
+                v.put("firstTs", now);
+                db.insert("history", null, v);
+                db.execSQL("DELETE FROM history WHERE videoId NOT IN (SELECT videoId FROM history ORDER BY lastTs DESC LIMIT "
+                        + HISTORY_KEEP + ")");
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    private static String cap(String s, int n) {
+        return s.length() > n ? s.substring(0, n) : s;
+    }
+
+    /** Newest first; `beforeTs` (0 for the start) pages through. */
+    public JSONObject historyList(long beforeTs, int limit) throws JSONException {
+        JSONArray items = new JSONArray();
+        String where = beforeTs > 0 ? " WHERE lastTs < " + beforeTs : "";
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT videoId, title, channel, firstTs, lastTs, position, duration"
+                + " FROM history" + where + " ORDER BY lastTs DESC LIMIT " + Math.min(Math.max(limit, 1), 500), null)) {
+            while (c.moveToNext()) {
+                JSONObject o = new JSONObject();
+                o.put("videoId", c.getString(0));
+                o.putOpt("title", c.getString(1));
+                o.putOpt("channel", c.getString(2));
+                o.put("firstTs", c.getLong(3));
+                o.put("lastTs", c.getLong(4));
+                o.put("position", c.getLong(5));
+                o.put("duration", c.getLong(6));
+                items.put(o);
+            }
+        }
+        JSONObject r = new JSONObject();
+        r.put("items", items);
+        r.put("total", count("history"));
+        return r;
+    }
+
+    public void historyRemove(String videoId) {
+        getWritableDatabase().delete("history", "videoId = ?", new String[] {videoId});
+    }
+
+    public void historyClear() {
+        getWritableDatabase().delete("history", null, null);
     }
 }

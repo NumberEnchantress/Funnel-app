@@ -19,6 +19,26 @@ android {
         resValues = true
     }
 
+    // Release signing, only when keystore.properties exists (next to settings.gradle; never committed):
+    //   storeFile=C:/path/to/funnel-release.jks
+    //   keyAlias=funnel
+    // The passwords come from FUNNEL_STORE_PASSWORD / FUNNEL_KEY_PASSWORD (or, if you prefer, storePassword=
+    // and keyPassword= lines in the same file). Without the file, release builds come out unsigned as before.
+    def signingProps = new Properties()
+    def signingFile = rootProject.file('keystore.properties')
+    if (signingFile.exists()) signingFile.withInputStream { signingProps.load(it) }
+    if (signingProps.getProperty('storeFile')) {
+        signingConfigs {
+            release {
+                storeFile = file(signingProps.getProperty('storeFile'))
+                storePassword = System.getenv('FUNNEL_STORE_PASSWORD') ?: signingProps.getProperty('storePassword')
+                keyAlias = signingProps.getProperty('keyAlias', 'funnel')
+                keyPassword = System.getenv('FUNNEL_KEY_PASSWORD') ?: signingProps.getProperty('keyPassword')
+                    ?: System.getenv('FUNNEL_STORE_PASSWORD') ?: signingProps.getProperty('storePassword')
+            }
+        }
+    }
+
     buildTypes {
         debug {
             // A separate app on the phone, so test builds never share data or a log folder with the real one.
@@ -28,6 +48,7 @@ android {
         }
         release {
             minifyEnabled = false
+            if (signingProps.getProperty('storeFile')) signingConfig = signingConfigs.release
             resValue 'string', 'app_name', 'Funnel'
         }
     }

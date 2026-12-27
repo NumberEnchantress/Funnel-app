@@ -27,7 +27,7 @@
       <div class="brand"><img src="../icons/icon.svg" alt=""><h1>Settings</h1></div>
       <span class="saved" id="saved">Saved</span>
       <span class="spacer"></span>
-      <nav class="pages"><a href="logs.html">Logs</a><a href="later.html">Later</a><a class="here" href="options.html">Settings</a></nav>
+      <nav class="pages"><a href="logs.html">Logs</a><a href="later.html">Later</a><a href="history.html">History</a><a class="here" href="options.html">Settings</a></nav>
     </div>
 
     <div class="panel" id="files">
@@ -51,6 +51,14 @@
       <label class="opt"><input type="checkbox" id="importOthers"><span>Skip items sorted on other devices
         <small>reads the other devices' <code>events.jsonl</code> files in this folder (for example the Firefox extension's,
           synced to the phone), so anything you already sorted there doesn't come up here</small></span></label>
+    </div>
+
+    <div class="panel" id="playing">
+      <h2>Playing videos</h2>
+      <label class="opt"><input type="checkbox" id="pip"><span>Picture-in-picture
+        <small>going Home or to another app while a video plays keeps it playing in a small window</small></span></label>
+      <label class="opt"><input type="checkbox" id="backgroundPlay"><span>Background play
+        <small>a video keeps playing with the screen off, with play, pause and skip in the notification and on the lock screen</small></span></label>
     </div>
 
     <div class="cols">

@@ -104,7 +104,7 @@ public class PagesActivity extends Activity implements Bridge.Host {
 
     private void load(Intent i) {
         String page = i.getStringExtra("page");
-        if (page == null || !page.matches("logs|later|options")) page = "logs";
+        if (page == null || !page.matches("logs|later|options|history")) page = "logs";
         String hash = i.getStringExtra("hash");
         web.loadUrl(ORIGIN + "/app/pages/" + page + ".html" + (hash == null || hash.isEmpty() ? "" : "#" + hash));
     }

@@ -12,4 +12,12 @@
     'html.app .page { padding-bottom: 32px; }',
   ].join(' ');
   document.head.append(style);
+  // The extension's Logs and Later pages don't know the app's History page: it goes before Settings.
+  const nav = document.querySelector('nav.pages');
+  if (nav && !nav.querySelector('a[href="history.html"]')) {
+    const link = document.createElement('a');
+    link.href = 'history.html';
+    link.textContent = 'History';
+    nav.insertBefore(link, nav.querySelector('a[href="options.html"]'));
+  }
 })();
