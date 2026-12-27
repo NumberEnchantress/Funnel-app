@@ -212,6 +212,8 @@ public class PlaybackService extends Service {
         App.get().main.removeCallbacks(sleepTick);
         sleepStep = -1;
         stopForeground(STOP_FOREGROUND_REMOVE);
+        // While paused the notification is detached from the service, and stopForeground leaves it up.
+        getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
         foreground = false;
         stopSelf();
         if (running == this) {
