@@ -91,6 +91,24 @@ public final class App extends Application {
         prefs.edit().putBoolean("importOthers", on).apply();
     }
 
+    /** Leaving the app while a video plays shrinks it to a small window (picture-in-picture). */
+    boolean pip() {
+        return prefs.getBoolean("pip", true);
+    }
+
+    void setPip(boolean on) {
+        prefs.edit().putBoolean("pip", on).apply();
+    }
+
+    /** A video keeps playing with the screen off or in another app, with controls in the notification. */
+    boolean backgroundPlay() {
+        return prefs.getBoolean("backgroundPlay", true);
+    }
+
+    void setBackgroundPlay(boolean on) {
+        prefs.edit().putBoolean("backgroundPlay", on).apply();
+    }
+
     String folder() {
         return prefs.getString("folder", null);
     }

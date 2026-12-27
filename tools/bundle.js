@@ -39,6 +39,7 @@ function injectScript() {
     ['android/js/ui.js', own('js/ui.js')],
     ['extension/content/sites/youtube.js', ext('content/sites/youtube.js')],
     ['android/js/youtube-app.js', own('js/youtube-app.js')],
+    ['android/js/media.js', own('js/media.js')],
     ['extension/content/engine.js', ext('content/engine.js')],
   ];
   const body = parts.map(([name, src]) => `    // ---- ${name}\n${indent(src)}`).join('\n');

@@ -19,7 +19,7 @@ async function main() {
     else if (args[i] === '--file') expr = fs.readFileSync(args[++i], 'utf8');
     else expr = args[i];
   }
-  const targets = await (await fetch('http://127.0.0.1:9222/json')).json();
+  const targets = await (await fetch(`http://127.0.0.1:${process.env.CDP_PORT || 9222}/json`)).json();
   // CDP_TARGET=appassets picks the app's own pages; the default is the YouTube page.
   const want = new RegExp(process.env.CDP_TARGET || 'youtube\\.com');
   const target = targets.find((t) => t.type === 'page' && want.test(t.url)) || targets[0];

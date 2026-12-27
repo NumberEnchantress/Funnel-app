@@ -3,19 +3,26 @@ package com.otaat.funnel;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
+import android.app.PictureInPictureParams;
+import android.app.RemoteAction;
+import android.content.BroadcastReceiver;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.util.Log;
+import android.util.Rational;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -48,6 +55,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -60,7 +68,7 @@ public class MainActivity extends Activity implements Bridge.Host {
 
     private final App app = App.get();
     private WebView web;
-    private FrameLayout root;
+    private FrameLayout root, barFrame;
     private LinearLayout bar, buttons;
     private TextView status, message, countChip, folderChip;
     private Button next, later, queue;
@@ -74,6 +82,18 @@ public class MainActivity extends Activity implements Bridge.Host {
     private JavaScriptReplyProxy page;
     private JSONObject uiState = new JSONObject();
     private final Runnable hideMessage = () -> message.setVisibility(View.GONE);
+    /** What the video is doing (js/media.js): watch, playing, width, height, title, … */
+    private JSONObject media = new JSONObject();
+    /** Between leaving picture-in-picture and the next onResume: if onStop comes first, it was closed. */
+    private boolean pipJustClosed;
+    private boolean started;
+    private static final String PIP_ACTION = "com.otaat.funnel.PIP";
+    private final BroadcastReceiver pipButtons = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            mediaCommand(i.getStringExtra("action"), 0);
+        }
+    };
 
     // ------------------------------------------------------------------ setup
 
@@ -93,6 +113,9 @@ public class MainActivity extends Activity implements Bridge.Host {
         buildUi();
         setupWebView();
         app.youtube = this;
+        IntentFilter f = new IntentFilter(PIP_ACTION);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(pipButtons, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(pipButtons, f);
         Bundle crashState = getIntent() == null ? null : getIntent().getBundleExtra("webState");
         if (saved == null && crashState != null) saved = crashState;
         if (saved != null && web.restoreState(saved) != null) {
@@ -173,13 +196,13 @@ public class MainActivity extends Activity implements Bridge.Host {
         column.setOrientation(LinearLayout.VERTICAL);
         root.addView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        web = new WebView(this);
+        web = new PlayerWebView(this, this::playsInBackground);
         column.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
         // The bar's height only changes between feed pages (buttons) and other pages (no buttons). Messages
         // are drawn over the bar and the status goes in the link row, so pressing a button never resizes
         // the page (a page resizing mid-scroll could leave two Shorts half on screen).
-        FrameLayout barFrame = new FrameLayout(this);
+        barFrame = new FrameLayout(this);
         column.addView(barFrame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         bar = new LinearLayout(this);
         bar.setOrientation(LinearLayout.VERTICAL);
@@ -281,7 +304,10 @@ public class MainActivity extends Activity implements Bridge.Host {
 
         bridge = new Bridge(this, true);
         bridge.setToken(token);
-        WebViewCompat.addWebMessageListener(web, "otaatNative", Urls.YOUTUBE_ORIGINS, bridge.listener(p -> page = p));
+        WebViewCompat.addWebMessageListener(web, "otaatNative", Urls.YOUTUBE_ORIGINS, bridge.listener(p -> {
+            page = p;
+            sendPlaybackConfig();
+        }));
         registerScript();
 
         web.setWebViewClient(new WebViewClient() {
@@ -582,8 +608,15 @@ public class MainActivity extends Activity implements Bridge.Host {
     // ------------------------------------------------------------------ lifecycle
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        started = true;
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        pipJustClosed = false;
         if (web == null) return;
         web.onResume();
         refreshChips();
@@ -593,10 +626,148 @@ public class MainActivity extends Activity implements Bridge.Host {
     @Override
     protected void onPause() {
         if (web != null) {
-            web.onPause();
+            // In picture-in-picture, or playing on in the background, the video must not be paused.
+            if (!isInPictureInPictureMode() && !playsInBackground()) web.onPause();
             app.scheduleSync(0); // get everything into the files now
         }
         super.onPause();
+    }
+
+    @Override
+    protected void onStop() {
+        started = false;
+        if (web != null && pipJustClosed) {
+            // The small window was closed: the video stops, as it does in YouTube's own app.
+            mediaCommand("pause", 0);
+            PlaybackService.stop();
+            web.onPause();
+        } else if (web != null && !playsInBackground()) {
+            web.onPause();
+        }
+        super.onStop();
+    }
+
+    /**
+     * The page is kept going out of sight: a video plays with background play on, or is paused with its
+     * notification still up (so its play button can start it again with the screen off).
+     */
+    private boolean playsInBackground() {
+        return app.backgroundPlay() && media.optBoolean("watch")
+                && (media.optBoolean("playing") || PlaybackService.isRunning());
+    }
+
+    /** The notification was closed, or the service stopped: the page may rest when out of sight. */
+    void playbackStopped() {
+        if (web instanceof PlayerWebView) ((PlayerWebView) web).release();
+        if (web != null && !started && !playsInBackground()) web.onPause();
+    }
+
+    // ------------------------------------------------------------------ playing: picture-in-picture, background
+
+    /** From the page (js/media.js), whenever the video starts, stops, changes or the address changes. */
+    @Override
+    public void onMediaState(JSONObject state) {
+        media = state == null ? new JSONObject() : state;
+        updatePip();
+        if (app.backgroundPlay()) {
+            PlaybackService.update(this, media, started);
+        } else {
+            PlaybackService.stop();
+        }
+        if (web instanceof PlayerWebView) ((PlayerWebView) web).release();
+    }
+
+    /** A button in the notification, on the lock screen or in the small window. */
+    void mediaCommand(String action, int by) {
+        if (action == null) return;
+        try {
+            JSONObject inner = new JSONObject().put("type", "media").put("action", action).put("by", by);
+            push(new JSONObject().put("type", "message").put("message", inner));
+        } catch (JSONException ignored) {
+            // not possible
+        }
+    }
+
+    /** Settings → Playing videos changed. */
+    void playbackSettingsChanged() {
+        if (!app.backgroundPlay()) PlaybackService.stop();
+        else PlaybackService.update(this, media, started);
+        if (web instanceof PlayerWebView) ((PlayerWebView) web).release();
+        updatePip();
+        sendPlaybackConfig();
+    }
+
+    private void sendPlaybackConfig() {
+        try {
+            JSONObject inner = new JSONObject().put("type", "media").put("action", "config")
+                    .put("backgroundPlay", app.backgroundPlay()).put("pip", isInPictureInPictureMode());
+            push(new JSONObject().put("type", "message").put("message", inner));
+        } catch (JSONException ignored) {
+            // not possible
+        }
+    }
+
+    private boolean pipWanted() {
+        return app.pip() && media.optBoolean("watch") && media.optBoolean("playing");
+    }
+
+    private PictureInPictureParams pipParams() {
+        PictureInPictureParams.Builder b = new PictureInPictureParams.Builder();
+        int w = media.optInt("width", 16), h = media.optInt("height", 9);
+        if (w <= 0 || h <= 0) {
+            w = 16;
+            h = 9;
+        }
+        // Android accepts 1:2.39 to 2.39:1.
+        double r = Math.max(1 / 2.39, Math.min(2.39, (double) w / h));
+        b.setAspectRatio(new Rational((int) Math.round(r * 1000), 1000));
+        boolean playing = media.optBoolean("playing");
+        Intent i = new Intent(PIP_ACTION).setPackage(getPackageName()).putExtra("action", playing ? "pause" : "play");
+        PendingIntent pi = PendingIntent.getBroadcast(this, playing ? 11 : 12, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        ArrayList<RemoteAction> actions = new ArrayList<>();
+        actions.add(new RemoteAction(Icon.createWithResource(this, playing ? R.drawable.ic_pause : R.drawable.ic_play),
+                playing ? "Pause" : "Play", playing ? "Pause" : "Play", pi));
+        b.setActions(actions);
+        if (Build.VERSION.SDK_INT >= 31) {
+            b.setAutoEnterEnabled(pipWanted());
+            b.setSeamlessResizeEnabled(true);
+        }
+        return b.build();
+    }
+
+    private void updatePip() {
+        try {
+            setPictureInPictureParams(pipParams());
+        } catch (RuntimeException e) {
+            Log.w(App.TAG, "picture-in-picture params refused", e);
+        }
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        // Android 12+ enters by itself (setAutoEnterEnabled); Android 11 needs to be asked.
+        if (Build.VERSION.SDK_INT < 31 && pipWanted()) {
+            try {
+                enterPictureInPictureMode(pipParams());
+            } catch (RuntimeException e) {
+                Log.w(App.TAG, "picture-in-picture refused", e);
+            }
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean inPip, Configuration c) {
+        super.onPictureInPictureModeChanged(inPip, c);
+        if (web == null) return;
+        barFrame.setVisibility(inPip ? View.GONE : View.VISIBLE);
+        if (!inPip) pipJustClosed = true;
+        try {
+            JSONObject inner = new JSONObject().put("type", "media").put("action", "pip").put("on", inPip);
+            push(new JSONObject().put("type", "message").put("message", inner));
+        } catch (JSONException ignored) {
+            // not possible
+        }
     }
 
     @Override
@@ -617,6 +788,12 @@ public class MainActivity extends Activity implements Bridge.Host {
     @Override
     protected void onDestroy() {
         if (app.youtube == this) app.youtube = null;
+        PlaybackService.stop();
+        try {
+            unregisterReceiver(pipButtons);
+        } catch (IllegalArgumentException ignored) {
+            // never registered (old WebView screen)
+        }
         if (web != null) {
             web.destroy();
             web = null;

@@ -21,3 +21,51 @@
   color: inherit;
   text-decoration: underline;
 }
+
+/* Picture-in-picture (js/media.js sets otaat-pip): only the video, filling the small window. */
+html[otaat-pip] body {
+  overflow: hidden !important;
+}
+html[otaat-pip] ytm-mobile-topbar-renderer,
+html[otaat-pip] header,
+html[otaat-pip] ytm-pivot-bar-renderer {
+  display: none !important;
+}
+html[otaat-pip] #player-container-id,
+html[otaat-pip] .player-container {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  transform: none !important;
+  z-index: 2147483647 !important;
+  background: #000 !important;
+}
+html[otaat-pip] #player-container-id #movie_player,
+html[otaat-pip] .player-container #movie_player {
+  width: 100% !important;
+  height: 100% !important;
+}
+/* The video's own box has no height of its own in this layout: without this the picture is 0 px tall. */
+html[otaat-pip] #movie_player .html5-video-container {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+html[otaat-pip] #movie_player video {
+  width: 100% !important;
+  height: 100% !important;
+  left: 0 !important;
+  top: 0 !important;
+  object-fit: contain !important;
+}
+/* The player's own controls are too small to use in the little window; its buttons do play/pause. */
+html[otaat-pip] .player-controls-content,
+html[otaat-pip] .ytp-unmute,
+html[otaat-pip] .ytm-autonav-bar {
+  display: none !important;
+}

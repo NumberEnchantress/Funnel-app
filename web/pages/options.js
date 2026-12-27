@@ -70,6 +70,8 @@
     const a = await send('app.get');
     $('device').value = a.device;
     $('importOthers').checked = !!a.importOthers;
+    $('pip').checked = !!a.pip;
+    $('backgroundPlay').checked = !!a.backgroundPlay;
   }
 
   $('device').addEventListener('change', async () => {
@@ -82,6 +84,12 @@
     await send('app.set', { importOthers: $('importOthers').checked });
     flashSaved();
   });
+  for (const id of ['pip', 'backgroundPlay']) {
+    $(id).addEventListener('change', async () => {
+      await send('app.set', { [id]: $(id).checked });
+      flashSaved();
+    });
+  }
   $('choose').addEventListener('click', () => send('folder.choose'));
   $('sync').addEventListener('click', async () => renderFiles(await send('files.syncNow')));
   $('rebuild').addEventListener('click', async () => renderFiles(await send('files.rebuild')));

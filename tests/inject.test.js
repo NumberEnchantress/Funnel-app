@@ -416,3 +416,162 @@ test('watch page: a new address (YouTube reloading the page) gives the autoplay 
   await until(() => !pressed(sw), 'switched off again on the new address', 4000);
   assert.equal(clicks(), 3);
 });
+
+/*
+ * Picture-in-picture and background play (js/media.js). jsdom has no real video, so the <video> gets a
+ * stand-in play()/pause(), and the page's visibility is controlled through Document.prototype.
+ */
+function mediaPage({ playing = true } = {}) {
+  const vis = { hidden: false };
+  const p = page({
+    url: 'https://m.youtube.com/watch?v=NiCgcUTL9_Q',
+    body: '<div id="player-container-id" class="player-container"><div id="movie_player" class="html5-video-player"><video></video></div></div>',
+    beforeEval(w) {
+      Object.defineProperty(w.Document.prototype, 'hidden', { configurable: true, get: () => vis.hidden });
+      Object.defineProperty(w.Document.prototype, 'visibilityState', { configurable: true, get: () => (vis.hidden ? 'hidden' : 'visible') });
+    },
+  });
+  const v = p.document.querySelector('video');
+  let paused = !playing;
+  Object.defineProperty(v, 'paused', { configurable: true, get: () => paused });
+  Object.defineProperty(v, 'videoWidth', { configurable: true, get: () => 1280 });
+  Object.defineProperty(v, 'videoHeight', { configurable: true, get: () => 720 });
+  v.play = () => {
+    paused = false;
+    v.dispatchEvent(new p.window.Event('play'));
+    return Promise.resolve();
+  };
+  v.pause = () => {
+    paused = true;
+    v.dispatchEvent(new p.window.Event('pause'));
+  };
+  // What YouTube's player does when the page is hidden: it pauses.
+  let youtubeSawHidden = 0;
+  p.document.addEventListener('visibilitychange', () => {
+    if (p.document.hidden) {
+      youtubeSawHidden++;
+      v.pause();
+    }
+  });
+  const setHidden = (h) => {
+    vis.hidden = h;
+    p.document.dispatchEvent(new p.window.Event('visibilitychange'));
+  };
+  const states = () => p.app.sent.filter((m) => m.type === 'media.state');
+  return { ...p, video: v, setHidden, youtubeSawHidden: () => youtubeSawHidden, states, isPaused: () => paused };
+}
+
+const media = (app, action, extra = {}) => app.push({ type: 'message', message: { type: 'media', action, ...extra } });
+
+test('media: the page tells the app when a video plays and pauses, with its shape and id (for picture-in-picture)', async () => {
+  const { video, states } = mediaPage({ playing: false });
+  await until(() => states().length > 0, 'a first media state');
+  assert.equal(states().at(-1).playing, false);
+  await video.play();
+  await until(() => states().at(-1).playing === true, 'playing reported');
+  const s = states().at(-1);
+  assert.equal(s.watch, true);
+  assert.equal(s.videoId, 'NiCgcUTL9_Q');
+  assert.equal(s.width, 1280);
+  assert.equal(s.height, 720);
+  video.pause();
+  await until(() => states().at(-1).playing === false, 'paused reported');
+});
+
+test('media: picture-in-picture shows only the video, and is undone when the window grows back', async () => {
+  const { document, app } = mediaPage();
+  await sleep(0);
+  media(app, 'pip', { on: true });
+  await until(() => document.documentElement.hasAttribute('otaat-pip'), 'pip on');
+  const style = [...document.querySelectorAll('style[data-otaat]')].map((s) => s.textContent).join('');
+  assert.match(style, /html\[otaat-pip\] #player-container-id/);
+  media(app, 'pip', { on: false });
+  await until(() => !document.documentElement.hasAttribute('otaat-pip'), 'pip off');
+});
+
+test('media: play, pause and skip buttons from the notification reach the video', async () => {
+  const { video, app, isPaused } = mediaPage({ playing: true });
+  await sleep(0);
+  media(app, 'pause');
+  await until(() => isPaused(), 'paused');
+  media(app, 'play');
+  await until(() => !isPaused(), 'playing again');
+  media(app, 'toggle');
+  await until(() => isPaused(), 'toggled to paused');
+  Object.defineProperty(video, 'duration', { configurable: true, get: () => 600 });
+  video.currentTime = 100;
+  media(app, 'seek', { by: 10 });
+  await until(() => Math.round(video.currentTime) === 110, 'ten seconds on');
+  media(app, 'seek', { by: -30 });
+  await until(() => Math.round(video.currentTime) === 80, 'thirty seconds back');
+});
+
+test('background play: with it on, YouTube never hears that the page was hidden while a video plays', async () => {
+  const { document, app, setHidden, youtubeSawHidden, isPaused } = mediaPage({ playing: true });
+  await sleep(0);
+  media(app, 'config', { backgroundPlay: true });
+  await sleep(0);
+  setHidden(true);
+  assert.equal(youtubeSawHidden(), 0);
+  assert.equal(document.hidden, false, 'still visible to the page');
+  assert.equal(document.visibilityState, 'visible');
+  assert.equal(isPaused(), false, 'still playing');
+  setHidden(false);
+  assert.equal(document.hidden, false);
+});
+
+test('background play: off, or with the video paused, the page is hidden as usual', async () => {
+  const off = mediaPage({ playing: true });
+  await sleep(0);
+  media(off.app, 'config', { backgroundPlay: false });
+  await sleep(0);
+  off.setHidden(true);
+  assert.equal(off.youtubeSawHidden(), 1);
+  assert.equal(off.document.hidden, true);
+
+  const paused = mediaPage({ playing: false });
+  await sleep(0);
+  media(paused.app, 'config', { backgroundPlay: true });
+  await sleep(0);
+  paused.setHidden(true);
+  assert.equal(paused.youtubeSawHidden(), 1);
+  assert.equal(paused.document.hidden, true);
+});
+
+test('picture-in-picture: YouTube is not told the window became small (it would pause the video)', async () => {
+  const size = { w: 412, h: 813 };
+  const p = page({
+    url: 'https://m.youtube.com/watch?v=NiCgcUTL9_Q',
+    body: '<div id="movie_player"><video></video></div>',
+    beforeEval(w) {
+      Object.defineProperty(w, 'outerWidth', { configurable: true, get: () => size.w });
+      Object.defineProperty(w, 'outerHeight', { configurable: true, get: () => size.h });
+      Object.defineProperty(w.screen, 'width', { configurable: true, get: () => 412 });
+      Object.defineProperty(w.screen, 'height', { configurable: true, get: () => 915 });
+    },
+  });
+  const { window } = p;
+  assert.deepEqual([window.outerWidth, window.outerHeight], [412, 813], 'full size: as it is');
+  size.w = 228;
+  size.h = 128;
+  assert.ok((window.outerWidth * window.outerHeight) / (412 * 915) > 0.33, 'small window: reported large');
+  size.w = 412;
+  size.h = 700; // the keyboard open: still a big window, reported as it is
+  assert.deepEqual([window.outerWidth, window.outerHeight], [412, 700]);
+});
+
+test("media: buttons go through YouTube's player when it has one, so its own controls stay in step", async () => {
+  const { document, app, video } = mediaPage({ playing: true });
+  const calls = [];
+  const p = document.querySelector('#movie_player');
+  p.playVideo = () => calls.push('playVideo');
+  p.pauseVideo = () => calls.push('pauseVideo');
+  p.seekTo = (t) => calls.push('seekTo ' + Math.round(t));
+  Object.defineProperty(video, 'duration', { configurable: true, get: () => 600 });
+  video.currentTime = 100;
+  await sleep(0);
+  media(app, 'pause');
+  media(app, 'seek', { by: 10 });
+  await until(() => calls.length === 2, 'two calls');
+  assert.deepEqual(calls, ['pauseVideo', 'seekTo 110']);
+});

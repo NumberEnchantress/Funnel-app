@@ -34,11 +34,14 @@ final class Bridge {
         void exportFile(String filename, String text, String mime);
         void chooseFolder();
         Context context();
+
+        /** YouTube pages: what the video is doing (for picture-in-picture and background play). */
+        default void onMediaState(JSONObject state) {}
     }
 
     private static final Set<String> YOUTUBE_ALLOWED = new HashSet<>(Arrays.asList(
             "hello", "ui.update", "ui.toast", "log", "filterSorted", "counts", "openPage",
-            "later.nativeConfirmed", "settings.get", "queue.add", "queue.ended"));
+            "later.nativeConfirmed", "settings.get", "queue.add", "queue.ended", "media.state"));
 
     private static final Set<String> PAGES_ALLOWED = new HashSet<>(Arrays.asList(
             "counts", "totals", "events.query", "later.list", "later.update", "later.remove", "sorted.reset",
@@ -81,7 +84,7 @@ final class Bridge {
                 if (t.equals("hello")) {
                     current = replyProxy;
                     if (onPage != null) onPage.accept(replyProxy);
-                } else if ((t.equals("ui.update") || t.equals("ui.toast")) && replyProxy != current) {
+                } else if ((t.equals("ui.update") || t.equals("ui.toast") || t.equals("media.state")) && replyProxy != current) {
                     return; // a page that is going away: its bar state no longer applies
                 }
             }
@@ -139,6 +142,10 @@ final class Bridge {
                 return;
             case "ui.update":
                 host.onUiUpdate(msg.optJSONObject("state"));
+                reply.send(ok());
+                return;
+            case "media.state":
+                host.onMediaState(msg);
                 reply.send(ok());
                 return;
             case "ui.toast":
@@ -279,6 +286,11 @@ final class Bridge {
                     app.setImportOthers(msg.optBoolean("importOthers"));
                     app.importNow();
                 }
+                if (msg.has("pip")) app.setPip(msg.optBoolean("pip"));
+                if (msg.has("backgroundPlay")) app.setBackgroundPlay(msg.optBoolean("backgroundPlay"));
+                if (msg.has("pip") || msg.has("backgroundPlay")) app.main.post(() -> {
+                    if (app.youtube != null) app.youtube.playbackSettingsChanged();
+                });
                 return appSettings();
             case "queue.add": {
                 int size = store.queueAdd(msg.optJSONObject("item"));
@@ -311,6 +323,8 @@ final class Bridge {
         JSONObject r = new JSONObject();
         r.put("device", app.device());
         r.put("importOthers", app.importOthers());
+        r.put("pip", app.pip());
+        r.put("backgroundPlay", app.backgroundPlay());
         return r;
     }
 
