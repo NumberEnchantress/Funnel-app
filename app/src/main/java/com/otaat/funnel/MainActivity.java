@@ -71,8 +71,8 @@ public class MainActivity extends Activity implements Bridge.Host {
     private FrameLayout root, barFrame;
     private LinearLayout bar, buttons;
     private TextView status, message, countChip, folderChip;
-    private Button next, later, queue, undo;
-    private TextView back;
+    private Button back, next, later, queue, undo;
+    private TextView pageBack;
     private View customView;
     private WebChromeClient.CustomViewCallback customCallback;
     private ScriptHandler script;
@@ -159,6 +159,11 @@ public class MainActivity extends Activity implements Bridge.Host {
         b.setTextSize(16);
         b.setTypeface(Typeface.DEFAULT_BOLD);
         b.setMinHeight(dp(48));
+        // Five buttons share the row by weight: no 88dp minimum width, little side padding, one line.
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(dp(6), 0, dp(6), 0);
+        b.setSingleLine(true);
         b.setStateListAnimator(null);
         GradientDrawable d = new GradientDrawable();
         d.setCornerRadius(dp(24));
@@ -227,6 +232,11 @@ public class MainActivity extends Activity implements Bridge.Host {
         buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setVisibility(View.GONE);
+        // Back (extension fd1b911): first in the row, before Next. Shows the item before this one again,
+        // logging nothing; Next then returns to where you were. Greyed out when there is nothing earlier.
+        back = bigButton("← Back", false, v -> command("back"));
+        back.setContentDescription("Back");
+        back.setTooltipText("Back: look at the previous item again; Next returns");
         next = bigButton("Next →", true, v -> command("next"));
         later = bigButton("Later", false, v -> command("later"));
         queue = bigButton("Queue", false, v -> command("queue"));
@@ -239,10 +249,13 @@ public class MainActivity extends Activity implements Bridge.Host {
         undo.setMinWidth(0);
         undo.setMinimumWidth(0);
         LinearLayout.LayoutParams lp;
-        lp = new LinearLayout.LayoutParams(0, dp(48), 2f);
+        lp = new LinearLayout.LayoutParams(0, dp(48), 1.35f);
         lp.setMargins(dp(2), dp(2), dp(4), dp(2));
+        buttons.addView(back, lp);
+        lp = new LinearLayout.LayoutParams(0, dp(48), 1.6f);
+        lp.setMargins(dp(4), dp(2), dp(4), dp(2));
         buttons.addView(next, lp);
-        lp = new LinearLayout.LayoutParams(0, dp(48), 1.4f);
+        lp = new LinearLayout.LayoutParams(0, dp(48), 1.25f);
         lp.setMargins(dp(4), dp(2), dp(4), dp(2));
         buttons.addView(later, lp);
         lp = new LinearLayout.LayoutParams(0, dp(48), 1.2f);
@@ -258,13 +271,14 @@ public class MainActivity extends Activity implements Bridge.Host {
         // "choose a folder" reminder takes the space left on the left. Nothing scrolls or gets cut off.
         LinearLayout links = new LinearLayout(this);
         links.setOrientation(LinearLayout.HORIZONTAL);
-        // Back: always first on this row, on every page, so it is always in the same place. One step back in
-        // this screen's history, like the back gesture, but it never closes the app (greyed out at the start).
-        back = chip("←", v -> goBackOneStep());
-        back.setTextSize(20);
-        back.setContentDescription("Back");
-        back.setOnLongClickListener(v -> { onToast("Back", "", 1200); return true; });
-        links.addView(back, new LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.WRAP_CONTENT)); // fixed width: never moves
+        // Previous page: always first on this row, on every page, so it is always in the same place. One step
+        // back in this screen's history, like the back gesture, but it never closes the app (greyed out at the
+        // start). Android's own back triangle, so it is not mixed up with the feed's "← Back" button above.
+        pageBack = chip("◁", v -> goBackOneStep());
+        pageBack.setTextSize(18);
+        pageBack.setContentDescription("Previous page");
+        pageBack.setTooltipText("Previous page");
+        links.addView(pageBack, new LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.WRAP_CONTENT)); // fixed width: never moves
         folderChip = chip("⚠ Choose log folder", v -> chooseFolder());
         folderChip.setTextColor(Color.rgb(230, 140, 0));
         links.addView(folderChip, weighted(1.55f));
@@ -461,10 +475,10 @@ public class MainActivity extends Activity implements Bridge.Host {
     }
 
     private void updateBack() {
-        if (back == null) return;
+        if (pageBack == null) return;
         boolean can = web != null && web.canGoBack();
-        back.setEnabled(can);
-        back.setTextColor(can ? fg() : (muted() & 0x00ffffff) | 0x66000000);
+        pageBack.setEnabled(can);
+        pageBack.setTextColor(can ? fg() : (muted() & 0x00ffffff) | 0x66000000);
     }
 
     @SuppressWarnings("deprecation")
@@ -569,13 +583,14 @@ public class MainActivity extends Activity implements Bridge.Host {
         later.setEnabled(uiState.optBoolean("laterEnabled"));
         queue.setVisibility(uiState.optBoolean("showQueue") ? View.VISIBLE : View.GONE);
         queue.setEnabled(uiState.optBoolean("queueEnabled"));
+        back.setEnabled(uiState.optBoolean("backEnabled"));
         undo.setEnabled(uiState.optBoolean("undoEnabled"));
         // What it would take back ("Undo: take back the last Later"), shown on a long press and read out by
         // TalkBack (its label always starts "Undo"). The keyboard shortcut in the engine's title is desktop-only.
         String undoTitle = uiState.optString("undoTitle", "").replace(" (Alt+Shift+U)", "");
         undo.setContentDescription(undoTitle.startsWith("Undo") ? undoTitle : "Undo");
         undo.setTooltipText(undoTitle.isEmpty() ? "Undo" : undoTitle);
-        for (Button b : new Button[] {next, later, queue, undo}) b.setAlpha(b.isEnabled() ? 1f : 0.4f);
+        for (Button b : new Button[] {back, next, later, queue, undo}) b.setAlpha(b.isEnabled() ? 1f : 0.4f);
         refreshChips();
     }
 

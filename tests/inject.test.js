@@ -221,6 +221,28 @@ test('Undo (extension 1.2.0): greyed out at first; after Next it takes it back b
   assert.equal(app.logged.filter((e) => e.action === 'skipped').length, 2);
 });
 
+test('Back (extension fd1b911): greyed out at first; looks at the item before without logging; Next returns', async () => {
+  const { document, app } = page();
+  await until(() => current(document).length === 1 && app.ui && app.ui.nextEnabled, 'ready');
+  assert.equal(app.ui.backEnabled, false, 'nothing earlier to look at yet');
+  const items = [...document.querySelectorAll('ytm-rich-item-renderer')];
+  app.press('next');
+  await until(() => items[1].hasAttribute('otaat-current'), 'second');
+  app.press('next');
+  await until(() => items[2].hasAttribute('otaat-current') && app.ui.backEnabled, 'third, Back offered');
+  const sorts = () => app.logged.filter((e) => e.action !== 'seen').length;
+  const before = sorts();
+  app.press('back');
+  await until(() => items[1].hasAttribute('otaat-current'), 'the item before is on screen again');
+  assert.equal(current(document).length, 1);
+  await until(() => app.ui.status === 'Looking back', 'says it is looking back');
+  app.press('next');
+  await until(() => items[2].hasAttribute('otaat-current'), 'Next returns to where you were');
+  await sleep(100);
+  assert.equal(sorts(), before, 'Back and the Next that returns log nothing');
+  assert.equal(app.sent.filter((m) => m.type === 'undo').length, 0, 'Back is not Undo');
+});
+
 test('Undo of Queue: the app takes it off Up next itself, so nothing is said to be kept; one already waiting is', async () => {
   const { document, app } = page();
   await until(() => current(document).length === 1 && app.ui && app.ui.queueEnabled, 'ready');

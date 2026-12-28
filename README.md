@@ -12,6 +12,7 @@ the engine of the [One Thing At A Time](https://github.com/NumberEnchantress/One
 
 | Button | What it does | Logged as |
 |---|---|---|
+| **← Back** | Shows the video before this one again (from extension 1.2.0). Nothing is logged; **Next** then steps forward again, back to where you were. Greyed out when there is nothing earlier on the page; in the Shorts player it presses YouTube's Previous. | — |
 | **Next →** | Shows the next video | `skipped` |
 | **Later** | Saves it to your YouTube **Watch later** playlist and shows the next one. If YouTube refuses or doesn't answer (or you're signed out), it goes on the app's **Later list** instead, and the log says so. | `deferred` |
 | **Queue** | Adds it to **Up next** (the app's own play queue: YouTube's phone site has none) and shows the next one. When a video ends, the first one in Up next plays. | `queued` |
@@ -24,13 +25,14 @@ the engine of the [One Thing At A Time](https://github.com/NumberEnchantress/One
   YouTube's own Watch later stays there, and the message says so. The log keeps both entries: the original
   stays in its file and an `undone` entry, in `undone.phone.md`, says what was taken back and when.
 
-The row under the buttons is always there, one tap each: **←** (Back), today's count, **Logs**, **Watch later**,
+The row under the buttons is always there, one tap each: **◁** (Previous page), today's count, **Logs**, **Watch later**,
 **Later list** (with Up next), **↺** (History) and **⚙** (Settings).
 
-- **Back.** The **←** at the bottom left goes back one step, like the back gesture, and the page you go
-  back to keeps its scroll position. It is in the same spot on every screen, the Logs, Later, History and
-  Settings pages included (there it goes back to where you were). It never closes the app: with nothing to
-  go back to it is greyed out. Not to be mixed up with **↶** (Undo), which takes back a button press.
+- **Previous page.** The **◁** at the bottom left goes back one page, like the back gesture, and the page
+  you go back to keeps its scroll position. It is in the same spot on every screen, the Logs, Later, History
+  and Settings pages included (there it goes back to where you were). It never closes the app: with nothing
+  to go back to it is greyed out. **← Back** (above) steps back through the feed instead, and **↶** (Undo)
+  takes back a button press.
 
 Items you already sorted never come back in your feeds, including items sorted in the Firefox extension
 if its log folder is synced to the phone (see below).

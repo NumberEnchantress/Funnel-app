@@ -53,12 +53,13 @@ public class PagesActivity extends Activity implements Bridge.Host {
         android.widget.LinearLayout frame = new android.widget.LinearLayout(this);
         frame.setOrientation(android.widget.LinearLayout.VERTICAL);
         frame.addView(web, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        // The same Back button as on the YouTube screen, in the same place (bottom left): one step back,
-        // and from the first page back to YouTube.
+        // The same Previous page button as on the YouTube screen, in the same place (bottom left): one step
+        // back, and from the first page back to YouTube.
         android.widget.TextView back = new android.widget.TextView(this);
-        back.setText("←");
-        back.setTextSize(20);
-        back.setContentDescription("Back");
+        back.setText("◁");
+        back.setTextSize(18);
+        back.setContentDescription("Previous page");
+        back.setTooltipText("Previous page");
         back.setGravity(android.view.Gravity.CENTER);
         android.util.TypedValue tv = new android.util.TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
