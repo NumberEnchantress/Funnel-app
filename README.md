@@ -24,8 +24,13 @@ the engine of the [One Thing At A Time](https://github.com/NumberEnchantress/One
   YouTube's own Watch later stays there, and the message says so. The log keeps both entries: the original
   stays in its file and an `undone` entry, in `undone.phone.md`, says what was taken back and when.
 
-The row under the buttons is always there, one tap each: today's count, **Logs**, **Watch later**,
-**Later list** (with Up next) and **Settings**.
+The row under the buttons is always there, one tap each: **←** (Back), today's count, **Logs**, **Watch later**,
+**Later list** (with Up next), **↺** (History) and **⚙** (Settings).
+
+- **Back.** The **←** at the bottom left goes back one step, like the back gesture, and the page you go
+  back to keeps its scroll position. It is in the same spot on every screen, the Logs, Later, History and
+  Settings pages included (there it goes back to where you were). It never closes the app: with nothing to
+  go back to it is greyed out. Not to be mixed up with **↶** (Undo), which takes back a button press.
 
 Items you already sorted never come back in your feeds, including items sorted in the Firefox extension
 if its log folder is synced to the phone (see below).

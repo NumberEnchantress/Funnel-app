@@ -72,6 +72,7 @@ public class MainActivity extends Activity implements Bridge.Host {
     private LinearLayout bar, buttons;
     private TextView status, message, countChip, folderChip;
     private Button next, later, queue, undo;
+    private TextView back;
     private View customView;
     private WebChromeClient.CustomViewCallback customCallback;
     private ScriptHandler script;
@@ -174,7 +175,7 @@ public class MainActivity extends Activity implements Bridge.Host {
         t.setTextSize(14);
         t.setTextColor(l == null ? muted() : fg());
         t.setGravity(l == null ? Gravity.CENTER_VERTICAL | Gravity.START : Gravity.CENTER);
-        t.setPadding(dp(6), 0, dp(6), 0);
+        t.setPadding(dp(4), 0, dp(4), 0);
         t.setMinHeight(dp(40));
         t.setSingleLine(true);
         t.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -257,22 +258,29 @@ public class MainActivity extends Activity implements Bridge.Host {
         // "choose a folder" reminder takes the space left on the left. Nothing scrolls or gets cut off.
         LinearLayout links = new LinearLayout(this);
         links.setOrientation(LinearLayout.HORIZONTAL);
+        // Back: always first on this row, on every page, so it is always in the same place. One step back in
+        // this screen's history, like the back gesture, but it never closes the app (greyed out at the start).
+        back = chip("←", v -> goBackOneStep());
+        back.setTextSize(20);
+        back.setContentDescription("Back");
+        back.setOnLongClickListener(v -> { onToast("Back", "", 1200); return true; });
+        links.addView(back, new LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.WRAP_CONTENT)); // fixed width: never moves
         folderChip = chip("⚠ Choose log folder", v -> chooseFolder());
         folderChip.setTextColor(Color.rgb(230, 140, 0));
-        links.addView(folderChip, weighted(1.6f));
+        links.addView(folderChip, weighted(1.55f));
         countChip = chip("", null);
-        links.addView(countChip, weighted(1.6f));
-        links.addView(chip("Logs", v -> openPage("logs", "")), weighted(0.8f));
-        links.addView(chip("Watch later", v -> web.loadUrl(Urls.WATCH_LATER)), weighted(1.2f));
-        links.addView(chip("Later list", v -> openPage("later", "")), weighted(1.1f));
+        links.addView(countChip, weighted(1.55f));
+        links.addView(chip("Logs", v -> openPage("logs", "")), weighted(0.6f));
+        links.addView(chip("Watch later", v -> web.loadUrl(Urls.WATCH_LATER)), weighted(1.25f));
+        links.addView(chip("Later list", v -> openPage("later", "")), weighted(1.0f));
         TextView history = chip("↺", v -> openPage("history", ""));
         history.setTextSize(18);
         history.setContentDescription("History");
-        links.addView(history, weighted(0.5f));
+        links.addView(history, weighted(0.4f));
         TextView settings = chip("⚙︎", v -> openPage("options", ""));
         settings.setTextSize(18);
         settings.setContentDescription("Settings");
-        links.addView(settings, weighted(0.5f));
+        links.addView(settings, weighted(0.4f));
         bar.addView(links, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         setContentView(root);
@@ -292,6 +300,7 @@ public class MainActivity extends Activity implements Bridge.Host {
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
         }
+        updateBack();
     }
 
     private void applySystemBarColors() {
@@ -339,6 +348,11 @@ public class MainActivity extends Activity implements Bridge.Host {
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 // A whole new page: its own script will say what the bar shows.
                 onUiUpdate(null);
+            }
+
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                updateBack(); // also called for YouTube's own in-page navigation (pushState)
             }
 
             @Override
@@ -438,6 +452,19 @@ public class MainActivity extends Activity implements Bridge.Host {
         } else {
             finish();
         }
+    }
+
+    /** The bar's Back button: the same step back as the gesture, except that it never leaves the app. */
+    private void goBackOneStep() {
+        if (customView != null || (web != null && web.canGoBack())) goBack();
+        updateBack();
+    }
+
+    private void updateBack() {
+        if (back == null) return;
+        boolean can = web != null && web.canGoBack();
+        back.setEnabled(can);
+        back.setTextColor(can ? fg() : (muted() & 0x00ffffff) | 0x66000000);
     }
 
     @SuppressWarnings("deprecation")

@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.JsResult;
 import android.webkit.WebChromeClient;
@@ -49,8 +50,24 @@ public class PagesActivity extends Activity implements Bridge.Host {
         super.onCreate(saved);
         web = new WebView(this);
         // A WebView ignores its own padding, so the system-bar insets go on a frame around it.
-        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
-        frame.addView(web);
+        android.widget.LinearLayout frame = new android.widget.LinearLayout(this);
+        frame.setOrientation(android.widget.LinearLayout.VERTICAL);
+        frame.addView(web, new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        // The same Back button as on the YouTube screen, in the same place (bottom left): one step back,
+        // and from the first page back to YouTube.
+        android.widget.TextView back = new android.widget.TextView(this);
+        back.setText("←");
+        back.setTextSize(20);
+        back.setContentDescription("Back");
+        back.setGravity(android.view.Gravity.CENTER);
+        android.util.TypedValue tv = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+        back.setBackgroundResource(tv.resourceId);
+        back.setOnClickListener(v -> goBack());
+        android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+        row.setPadding(dp(8), dp(4), dp(8), 0); // same place as on the YouTube screen's bar
+        row.addView(back, new android.widget.LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.WRAP_CONTENT));
+        frame.addView(row);
         setContentView(frame);
         getWindow().setDecorFitsSystemWindows(false);
         frame.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -62,6 +79,7 @@ public class PagesActivity extends Activity implements Bridge.Host {
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
         web.setBackgroundColor(night ? 0xff111113 : 0xfffafafa);
         frame.setBackgroundColor(night ? 0xff111113 : 0xfffafafa);
+        back.setTextColor(night ? 0xfff1f1f1 : 0xff0f0f0f);
         if (getWindow().getInsetsController() != null) {
             int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
             getWindow().getInsetsController().setSystemBarsAppearance(night ? 0 : light, light);
@@ -142,6 +160,10 @@ public class PagesActivity extends Activity implements Bridge.Host {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         load(intent);
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
     private void goBack() {
